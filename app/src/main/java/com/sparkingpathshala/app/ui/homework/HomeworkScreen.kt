@@ -1,7 +1,6 @@
 package com.sparkingpathshala.app.ui.homework
 
 import android.content.Context
-import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
@@ -32,11 +31,10 @@ import com.sparkingpathshala.app.data.local.isAdmin
 import com.sparkingpathshala.app.data.local.isGuest
 import com.sparkingpathshala.app.security.SecurityUtils
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
-import com.sparkingpathshala.app.ui.theme.PrimaryBlue
-import com.sparkingpathshala.app.ui.theme.SecondaryGold
-import com.sparkingpathshala.app.ui.theme.RealisticButton
-import com.sparkingpathshala.app.ui.theme.RealisticOutlinedButton
-import com.sparkingpathshala.app.ui.theme.SparkingIconBox
+import com.sparkingpathshala.app.ui.theme.AppOutlinedButton
+import com.sparkingpathshala.app.ui.theme.AppPrimaryButton
+import com.sparkingpathshala.app.ui.theme.BrandAccent
+import com.sparkingpathshala.app.ui.theme.BrandPrimary
 import com.sparkingpathshala.app.ui.common.EmptyStateView
 
 enum class HomeworkSortOption(val title: String) {
@@ -48,7 +46,6 @@ enum class HomeworkSortOption(val title: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("UNUSED_PARAMETER")
 fun HomeworkScreen(
     viewModel: DashboardViewModel,
     paddingValues: PaddingValues = PaddingValues(),
@@ -96,7 +93,7 @@ fun HomeworkScreen(
 
     val subjects = remember(homeworkList) {
         val nonAllSubjects = homeworkList
-            .mapNotNull { it.subject?.trim() }
+            .map { it.subject.trim() }
             .filter { it.isNotBlank() && !it.equals("All", ignoreCase = true) }
             .distinct()
             .sorted()
@@ -106,10 +103,10 @@ fun HomeworkScreen(
     // Filter & Sort Homework
     val filteredList = remember(homeworkList, searchQuery, selectedSubject, selectedClass, sortOption, isAdmin, isGuest, userClass, filterDownloadedOnly) {
         homeworkList.filter { item ->
-            val itemClass = item.classLevel ?: ""
-            val itemSubject = item.subject ?: ""
-            val itemTitle = item.title ?: ""
-            val itemDesc = item.description ?: ""
+            val itemClass = item.classLevel
+            val itemSubject = item.subject
+            val itemTitle = item.title
+            val itemDesc = item.description
             val itemTopic = item.topic ?: ""
 
             val matchesClass = if (isAdmin || isGuest) {
@@ -127,9 +124,9 @@ fun HomeworkScreen(
         }.let { list ->
             when (sortOption) {
                 HomeworkSortOption.LATEST -> list.sortedByDescending { it.createdAt }
-                HomeworkSortOption.DUE_DATE -> list.sortedBy { (it.dueDate ?: "").ifBlank { "9999" } }
-                HomeworkSortOption.TITLE -> list.sortedBy { (it.title ?: "").lowercase() }
-                HomeworkSortOption.SUBJECT -> list.sortedBy { (it.subject ?: "").lowercase() }
+                HomeworkSortOption.DUE_DATE -> list.sortedBy { it.dueDate.ifBlank { "9999" } }
+                HomeworkSortOption.TITLE -> list.sortedBy { it.title.lowercase() }
+                HomeworkSortOption.SUBJECT -> list.sortedBy { it.subject.lowercase() }
             }
         }
     }
@@ -164,7 +161,7 @@ fun HomeworkScreen(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
-                                color = PrimaryBlue
+                                color = BrandPrimary
                             )
                         } else {
                             Icon(Icons.Default.Refresh, contentDescription = "Refresh Homework")
@@ -172,7 +169,7 @@ fun HomeworkScreen(
                     }
                     if (isAdmin) {
                         IconButton(onClick = { showUploadDialog = true }) {
-                            Icon(Icons.Default.AddCircle, contentDescription = "Add Homework", tint = PrimaryBlue)
+                            Icon(Icons.Default.AddCircle, contentDescription = "Add Homework", tint = BrandPrimary)
                         }
                     }
                     Box {
@@ -192,7 +189,7 @@ fun HomeworkScreen(
                                     },
                                     leadingIcon = {
                                         if (sortOption == option) {
-                                            Icon(Icons.Default.Check, contentDescription = null, tint = PrimaryBlue)
+                                            Icon(Icons.Default.Check, contentDescription = null, tint = BrandPrimary)
                                         }
                                     }
                                 )
@@ -210,7 +207,7 @@ fun HomeworkScreen(
             if (isAdmin) {
                 ExtendedFloatingActionButton(
                     onClick = { showUploadDialog = true },
-                    containerColor = PrimaryBlue,
+                    containerColor = BrandPrimary,
                     contentColor = Color.White,
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
                     text = { Text("Add Homework / Assignment", fontWeight = FontWeight.Bold) }
@@ -234,8 +231,8 @@ fun HomeworkScreen(
             if (isSyncing) {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth(),
-                    color = PrimaryBlue,
-                    trackColor = PrimaryBlue.copy(alpha = 0.15f)
+                    color = BrandPrimary,
+                    trackColor = BrandPrimary.copy(alpha = 0.15f)
                 )
             }
 
@@ -298,7 +295,7 @@ fun HomeworkScreen(
                                 imageVector = Icons.Default.Lock,
                                 contentDescription = null,
                                 modifier = Modifier.size(56.dp),
-                                tint = PrimaryBlue
+                                tint = BrandPrimary
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                             Text(
@@ -316,16 +313,16 @@ fun HomeworkScreen(
                                 lineHeight = 18.sp
                             )
                             Spacer(modifier = Modifier.height(24.dp))
-                            RealisticButton(
+                            AppPrimaryButton(
                                 text = "Create Student Account",
                                 onClick = onNavigateToSignup,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(modifier = Modifier.height(10.dp))
-                            RealisticOutlinedButton(
+                            AppOutlinedButton(
                                 text = "Sign In with Existing Account",
                                 onClick = onNavigateToLogin,
-                                borderColor = PrimaryBlue,
+                                borderColor = BrandPrimary,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(modifier = Modifier.height(8.dp))
@@ -400,7 +397,7 @@ fun HomeworkScreen(
                                     imageVector = if (filterDownloadedOnly) Icons.Default.CheckCircle else Icons.Default.CloudDownload,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
-                                    tint = if (filterDownloadedOnly) Color.White else PrimaryBlue
+                                    tint = if (filterDownloadedOnly) Color.White else BrandPrimary
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
@@ -430,9 +427,9 @@ fun HomeworkScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 6.dp)
                             .clickable { showUploadDialog = true },
-                        colors = CardDefaults.cardColors(containerColor = PrimaryBlue.copy(alpha = 0.08f)),
+                        colors = CardDefaults.cardColors(containerColor = BrandPrimary.copy(alpha = 0.08f)),
                         shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, PrimaryBlue.copy(alpha = 0.3f))
+                        border = androidx.compose.foundation.BorderStroke(1.dp, BrandPrimary.copy(alpha = 0.3f))
                     ) {
                         Row(
                             modifier = Modifier
@@ -448,7 +445,7 @@ fun HomeworkScreen(
                                 Icon(
                                     imageVector = Icons.Default.AddCircle,
                                     contentDescription = null,
-                                    tint = PrimaryBlue,
+                                    tint = BrandPrimary,
                                     modifier = Modifier.size(24.dp)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
@@ -457,7 +454,7 @@ fun HomeworkScreen(
                                         text = "Add Homework / Assignment",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp,
-                                        color = PrimaryBlue
+                                        color = BrandPrimary
                                     )
                                     Text(
                                         text = "Create or attach tasks for any class level",
@@ -469,7 +466,7 @@ fun HomeworkScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                 contentDescription = null,
-                                tint = PrimaryBlue,
+                                tint = BrandPrimary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -537,7 +534,7 @@ fun HomeworkScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(vertical = 8.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                                    colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)
                                 ) {
                                     Text("Load More (${filteredList.size - displayedLimit} remaining)")
                                 }
@@ -554,7 +551,7 @@ fun HomeworkScreen(
         AlertDialog(
             onDismissRequest = { showGuestGateDialog = false },
             icon = {
-                Icon(Icons.Default.Lock, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(36.dp))
+                Icon(Icons.Default.Lock, contentDescription = null, tint = BrandPrimary, modifier = Modifier.size(36.dp))
             },
             title = {
                 Text("Student Account Required", fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -568,21 +565,21 @@ fun HomeworkScreen(
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RealisticButton(
+                    AppPrimaryButton(
                         text = "Sign Up",
                         onClick = {
                             showGuestGateDialog = false
                             onNavigateToSignup()
                         },
-                        gradientColors = listOf(PrimaryBlue, Color(0xFF1565C0))
+                        gradientColors = listOf(BrandPrimary, Color(0xFF1565C0))
                     )
-                    RealisticOutlinedButton(
+                    AppOutlinedButton(
                         text = "Log In",
                         onClick = {
                             showGuestGateDialog = false
                             onNavigateToLogin()
                         },
-                        borderColor = PrimaryBlue
+                        borderColor = BrandPrimary
                     )
                 }
             },
@@ -618,7 +615,7 @@ fun HomeworkScreen(
 
     // Homework Preview & Details Dialog
     viewingHomework?.let { hw ->
-        val rawFileType = (hw.fileType?.ifBlank { null } ?: "PDF").trim()
+        val rawFileType = hw.fileType.ifBlank { "PDF" }.trim()
         val fileIcon = when (rawFileType.uppercase()) {
             "PDF" -> Icons.Default.PictureAsPdf
             "IMAGE" -> Icons.Default.Image
@@ -631,12 +628,12 @@ fun HomeworkScreen(
                 Icon(
                     imageVector = fileIcon,
                     contentDescription = null,
-                    tint = PrimaryBlue,
+                    tint = BrandPrimary,
                     modifier = Modifier.size(36.dp)
                 )
             },
             title = {
-                Text(hw.title?.ifBlank { null } ?: "Homework Assignment", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text(hw.title.ifBlank { "Homework Assignment" }, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             },
             text = {
                 Column(
@@ -652,11 +649,11 @@ fun HomeworkScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = PrimaryBlue.copy(alpha = 0.12f)
+                            color = BrandPrimary.copy(alpha = 0.12f)
                         ) {
                             Text(
-                                text = "${(hw.subject?.ifBlank { null } ?: "GENERAL").uppercase()} • ${hw.classLevel ?: "All"}",
-                                color = PrimaryBlue,
+                                text = "${hw.subject.ifBlank { "GENERAL" }.uppercase()} • ${hw.classLevel}",
+                                color = BrandPrimary,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -686,12 +683,12 @@ fun HomeworkScreen(
                                 hw.batch?.ifBlank { null }?.let { "Batch: $it" }
                             ).joinToString(" • "),
                             fontSize = 12.sp,
-                            color = SecondaryGold,
+                            color = BrandAccent,
                             fontWeight = FontWeight.Medium
                         )
                     }
 
-                    val rawDue = hw.dueDate ?: ""
+                    val rawDue = hw.dueDate
                     if (rawDue.isNotBlank() || hw.maxMarks > 0) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -754,7 +751,7 @@ fun HomeworkScreen(
                                     }
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                            colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)
                         ) {
                             Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -781,11 +778,11 @@ fun HomeworkCard(
     onDownload: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val rawSubject = (item.subject?.ifBlank { null } ?: "GENERAL").trim()
-    val rawTitle = item.title?.ifBlank { null } ?: "Homework Assignment"
-    val rawDesc = item.description ?: ""
-    val rawDue = item.dueDate ?: ""
-    val rawFileType = (item.fileType?.ifBlank { null } ?: "PDF").trim()
+    val rawSubject = item.subject.ifBlank { "GENERAL" }.trim()
+    val rawTitle = item.title.ifBlank { "Homework Assignment" }
+    val rawDesc = item.description
+    val rawDue = item.dueDate
+    val rawFileType = item.fileType.ifBlank { "PDF" }.trim()
 
     Card(
         modifier = Modifier
@@ -805,11 +802,11 @@ fun HomeworkCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = PrimaryBlue.copy(alpha = 0.12f)
+                    color = BrandPrimary.copy(alpha = 0.12f)
                 ) {
                     Text(
                         text = rawSubject.uppercase(),
-                        color = PrimaryBlue,
+                        color = BrandPrimary,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -847,7 +844,7 @@ fun HomeworkCard(
                         Text(
                             text = "Topic: ${item.topic}",
                             fontSize = 11.sp,
-                            color = SecondaryGold,
+                            color = BrandAccent,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -918,13 +915,13 @@ fun HomeworkCard(
                         "DOCX" -> Icons.Default.Description
                         else -> Icons.AutoMirrored.Filled.Article
                     }
-                    Icon(fileIcon, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(18.dp))
+                    Icon(fileIcon, contentDescription = null, tint = BrandPrimary, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = rawFileType.uppercase(),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = PrimaryBlue
+                        color = BrandPrimary
                     )
                     if (item.isDownloaded) {
                         Spacer(modifier = Modifier.width(6.dp))
@@ -936,7 +933,7 @@ fun HomeworkCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (isAdmin) {
                         IconButton(onClick = onEdit) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit", tint = PrimaryBlue)
+                            Icon(Icons.Default.Edit, contentDescription = "Edit", tint = BrandPrimary)
                         }
                         IconButton(onClick = onDelete) {
                             Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFD32F2F))
@@ -956,7 +953,7 @@ fun HomeworkCard(
                     Button(
                         onClick = onDownload,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (item.isDownloaded) Color(0xFF2E7D32) else PrimaryBlue
+                            containerColor = if (item.isDownloaded) Color(0xFF2E7D32) else BrandPrimary
                         ),
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)

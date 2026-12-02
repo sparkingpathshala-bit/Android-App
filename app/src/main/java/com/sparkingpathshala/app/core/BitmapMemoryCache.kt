@@ -1,7 +1,7 @@
 package com.sparkingpathshala.app.core
 
 import android.graphics.Bitmap
-import android.util.LruCache
+import androidx.collection.LruCache
 import java.security.MessageDigest
 
 /**
@@ -19,8 +19,8 @@ object BitmapMemoryCache {
 
     private val cache: LruCache<String, Bitmap> by lazy {
         object : LruCache<String, Bitmap>(maxCacheSizeKb) {
-            override fun sizeOf(key: String, bitmap: Bitmap): Int {
-                return (bitmap.byteCount / 1024).coerceAtLeast(1)
+            override fun sizeOf(key: String, value: Bitmap): Int {
+                return (value.byteCount / 1024).coerceAtLeast(1)
             }
         }
     }

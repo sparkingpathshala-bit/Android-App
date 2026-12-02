@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -22,7 +21,7 @@ import androidx.compose.ui.unit.sp
 import com.sparkingpathshala.app.data.local.AttendanceEntity
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
 import com.sparkingpathshala.app.ui.common.EmptyStateView
-import com.sparkingpathshala.app.ui.theme.PrimaryBlue
+import com.sparkingpathshala.app.ui.theme.BrandPrimary
 
 @Composable
 fun AttendanceScreen(
@@ -85,7 +84,7 @@ fun AttendanceScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = PrimaryBlue,
+                    containerColor = BrandPrimary,
                     titleContentColor = Color.White,
                     navigationIconContentColor = Color.White
                 )
@@ -118,13 +117,13 @@ fun AttendanceScreen(
                         text = "Viewing: ${if (selectedMonth == "All") "All Months" else formatMonthYear(selectedMonth)}",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = PrimaryBlue
+                        color = BrandPrimary
                     )
                     
                     Box {
                         Button(
                             onClick = { expandedDropdown = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                            colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             shape = RoundedCornerShape(8.dp)
                         ) {
@@ -206,7 +205,7 @@ fun AttendanceScreen(
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(text = "Total Days", fontSize = 12.sp, color = Color.Gray)
-                                Text(text = "$totalDays Days", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                                Text(text = "$totalDays Days", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = BrandPrimary)
                             }
                         }
                     }
@@ -218,7 +217,7 @@ fun AttendanceScreen(
                     text = "Daily Logs",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = PrimaryBlue,
+                    color = BrandPrimary,
                     modifier = Modifier.padding(vertical = 4.dp)
                 )
             }

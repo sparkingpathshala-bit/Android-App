@@ -1,11 +1,9 @@
-package com.sparkingpathshala.app
+package com.sparkingpathshala.app.data.remote
 
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.sparkingpathshala.app.data.remote.MockInterceptor
 
 class MockInterceptorTest {
 
@@ -19,14 +17,8 @@ class MockInterceptorTest {
             .url("https://api.sparkingpathshala.in/api/admin/pending-students")
             .build()
 
-        val response = try {
-            client.newCall(request).execute()
-        } catch (e: Exception) {
-            e.printStackTrace()
-            throw e
-        }
-        val bodyString = response.body?.string() ?: ""
-        println("Response Body: $bodyString")
+        val response = client.newCall(request).execute()
+        val bodyString = response.body.string()
         
         assertTrue(response.isSuccessful)
         assertTrue(bodyString.contains("Harish Chander"))

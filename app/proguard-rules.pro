@@ -32,13 +32,10 @@
     <init>(...);
 }
 
-# 6. Jetpack Security & Google Tink Crypto
--dontwarn com.google.errorprone.annotations.**
--dontwarn javax.annotation.**
--dontwarn com.google.api.client.http.**
--dontwarn org.joda.time.**
+# 6. Google Tink Crypto, SQLCipher & Play Integrity
 -keep class com.google.crypto.tink.** { *; }
--keep class androidx.security.crypto.** { *; }
+-keep class net.zetetic.** { *; }
+-keep class com.google.android.play.core.** { *; }
 
 # 7. Strip Debug / Verbose Logging in Release Builds
 -assumenosideeffects class android.util.Log {

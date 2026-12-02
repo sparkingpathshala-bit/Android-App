@@ -14,24 +14,44 @@ data class SignupRequest(
     @SerializedName("classSelection") val classSelectionAlias: String = classSelection,
     @SerializedName("mobile") val mobile: String,
     @SerializedName("password") val password: String,
-    @SerializedName("parentsMobile") val parentsMobile: String? = null
+    @SerializedName("parentsMobile") val parentsMobile: String? = null,
+    @SerializedName("isMinor") val isMinor: Boolean = true,
+    @SerializedName("guardianConsentVerified") val guardianConsentVerified: Boolean = false,
+    @SerializedName("guardianOtpToken") val guardianOtpToken: String? = null,
+    @SerializedName("consentTimestamp") val consentTimestamp: Long? = null
 ) {
     constructor(name: String, email: String, classSelection: String, mobile: String, password: String) :
-        this(name, email, classSelection, classSelection, mobile, password, null)
+        this(name, email, classSelection, classSelection, mobile, password, null, true, false, null, null)
 }
 
+data class GuardianOtpSendRequest(
+    @SerializedName("parentsMobile") val parentsMobile: String,
+    @SerializedName("studentEmail") val studentEmail: String
+)
+
+data class GuardianOtpVerifyRequest(
+    @SerializedName("parentsMobile") val parentsMobile: String,
+    @SerializedName("otp") val otp: String
+)
+
+data class GuardianOtpVerifyResponse(
+    @SerializedName("verified") val verified: Boolean = false,
+    @SerializedName("consentToken") val consentToken: String? = null,
+    @SerializedName("message") val message: String? = null
+)
+
 data class AuthResponse(
-    @SerializedName("token") val token: String,
-    @SerializedName("user") val user: UserInfo
+    @SerializedName("token") val token: String? = null,
+    @SerializedName("user") val user: UserInfo? = null
 )
 
 data class UserInfo(
-    @SerializedName("id") val id: String,
-    @SerializedName("name") val name: String,
-    @SerializedName("email") val email: String,
-    @SerializedName("class") val classSelection: String,
-    @SerializedName("role") val role: String,
-    @SerializedName("status") val status: String
+    @SerializedName("id") val id: String? = null,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("email") val email: String? = null,
+    @SerializedName("class") val classSelection: String? = null,
+    @SerializedName("role") val role: String? = null,
+    @SerializedName("status") val status: String? = null
 )
 
 data class FeeResponse(
@@ -82,11 +102,6 @@ data class LibraryResourceResponse(
     @SerializedName("file_data") val fileData: String?,
     @SerializedName("status") val status: String? = "active",
     @SerializedName("allowed_emails") val allowedEmails: String? = null
-)
-
-data class DownloadResourceResponse(
-    @SerializedName("fileName") val fileName: String,
-    @SerializedName("fileData") val fileData: String
 )
 
 data class SimpleMessageResponse(
@@ -390,5 +405,155 @@ data class QuizHistoryItem(
 
 data class QuizHistoryResponse(
     @SerializedName("history") val history: List<QuizHistoryItem> = emptyList()
+)
+
+data class AdminRecordRequest(
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("email") val email: String? = null,
+    @SerializedName("classSelection") val classSelection: String? = null,
+    @SerializedName("mobile") val mobile: String? = null,
+    @SerializedName("monthlyFee") val monthlyFee: Double? = null,
+    @SerializedName("student_email") val studentEmail: String? = null,
+    @SerializedName("date") val date: String? = null,
+    @SerializedName("status") val status: String? = null,
+    @SerializedName("subject") val subject: String? = null,
+    @SerializedName("exam_date") val examDate: String? = null,
+    @SerializedName("marks_obtained") val marksObtained: Double? = null,
+    @SerializedName("max_marks") val maxMarks: Double? = null,
+    @SerializedName("month") val month: String? = null,
+    @SerializedName("total_due") val totalDue: Double? = null,
+    @SerializedName("amount_paid") val amountPaid: Double? = null,
+    @SerializedName("payment_date") val paymentDate: String? = null,
+    @SerializedName("adjusted_amount") val adjustedAmount: Double? = null,
+    @SerializedName("remarks") val remarks: String? = null,
+    @SerializedName("payment_mode") val paymentMode: String? = null,
+    @SerializedName("transaction_reference_number") val transactionReferenceNumber: String? = null
+)
+
+sealed interface AdminRecordPayload {
+    val type: String
+    fun toRequestDto(): AdminRecordRequest
+
+    data class Student(
+        val name: String,
+        val email: String,
+        val classSelection: String,
+        val mobile: String,
+        val monthlyFee: Double
+    ) : AdminRecordPayload {
+        override val type: String get() = "students"
+        override fun toRequestDto() = AdminRecordRequest(
+            name = name,
+            email = email,
+            classSelection = classSelection,
+            mobile = mobile,
+            monthlyFee = monthlyFee
+        )
+    }
+
+    data class Attendance(
+        val studentEmail: String,
+        val date: String,
+        val status: String
+    ) : AdminRecordPayload {
+        override val type: String get() = "attendance"
+        override fun toRequestDto() = AdminRecordRequest(
+            studentEmail = studentEmail,
+            date = date,
+            status = status
+        )
+    }
+
+    data class TestResult(
+        val studentEmail: String,
+        val subject: String,
+        val examDate: String,
+        val marksObtained: Double,
+        val maxMarks: Double
+    ) : AdminRecordPayload {
+        override val type: String get() = "test_results"
+        override fun toRequestDto() = AdminRecordRequest(
+            studentEmail = studentEmail,
+            subject = subject,
+            examDate = examDate,
+            marksObtained = marksObtained,
+            maxMarks = maxMarks
+        )
+    }
+
+    data class Fee(
+        val studentEmail: String,
+        val month: String,
+        val totalDue: Double,
+        val amountPaid: Double,
+        val paymentDate: String,
+        val status: String,
+        val adjustedAmount: Double,
+        val remarks: String,
+        val paymentMode: String,
+        val transactionReferenceNumber: String? = null
+    ) : AdminRecordPayload {
+        override val type: String get() = "fees"
+        override fun toRequestDto() = AdminRecordRequest(
+            studentEmail = studentEmail,
+            month = month,
+            totalDue = totalDue,
+            amountPaid = amountPaid,
+            paymentDate = paymentDate,
+            status = status,
+            adjustedAmount = adjustedAmount,
+            remarks = remarks,
+            paymentMode = paymentMode,
+            transactionReferenceNumber = transactionReferenceNumber
+        )
+    }
+}
+
+data class UploadStudyMaterialRequest(
+    @SerializedName("title") val title: String,
+    @SerializedName("category") val category: String,
+    @SerializedName("classSelection") val classSelection: String,
+    @SerializedName("subject") val subject: String,
+    @SerializedName("fileName") val fileName: String,
+    @SerializedName("fileSize") val fileSize: String,
+    @SerializedName("fileData") val fileData: String,
+    @SerializedName("allowedEmails") val allowedEmails: String? = null
+)
+
+data class UpdateLibraryResourceRequest(
+    @SerializedName("title") val title: String,
+    @SerializedName("category") val category: String,
+    @SerializedName("classSelection") val classSelection: String,
+    @SerializedName("subject") val subject: String,
+    @SerializedName("status") val status: String,
+    @SerializedName("allowedEmails") val allowedEmails: String? = null
+)
+
+data class UpdateStudentStatusRequest(
+    @SerializedName("status") val status: String
+)
+
+data class UpdateStudentRequest(
+    @SerializedName("name") val name: String,
+    @SerializedName("email") val email: String,
+    @SerializedName("classSelection") val classSelection: String,
+    @SerializedName("mobile") val mobile: String,
+    @SerializedName("monthlyFee") val monthlyFee: Double,
+    @SerializedName("status") val status: String
+)
+
+data class UpdateEnquiryRequest(
+    @SerializedName("status") val status: String,
+    @SerializedName("remarks") val remarks: String? = null
+)
+
+data class RefreshFallbackBankRequest(
+    @SerializedName("force") val force: Boolean = true,
+    @SerializedName("subject") val subject: String? = null
+)
+
+data class FallbackBankStatsResponse(
+    @SerializedName("total_questions") val totalQuestions: Int = 0,
+    @SerializedName("classes") val classes: List<String> = emptyList()
 )
 

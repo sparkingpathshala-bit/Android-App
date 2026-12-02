@@ -1,6 +1,10 @@
 package com.sparkingpathshala.app.data.remote
 
 import com.google.gson.annotations.SerializedName
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
+import okhttp3.ResponseBody
+import retrofit2.Response
 import retrofit2.http.*
 
 interface ApiService {
@@ -10,25 +14,48 @@ interface ApiService {
     @POST("api/auth/signup")
     suspend fun signup(@Body request: SignupRequest): SimpleMessageResponse
 
+    @POST("api/auth/guardian-otp/send")
+    suspend fun sendGuardianOtp(@Body request: GuardianOtpSendRequest): SimpleMessageResponse
+
+    @POST("api/auth/guardian-otp/verify")
+    suspend fun verifyGuardianOtp(@Body request: GuardianOtpVerifyRequest): GuardianOtpVerifyResponse
+
     @GET("api/student/dashboard")
-    suspend fun getStudentDashboard(@Header("Authorization") token: String): DashboardResponse
+    suspend fun getStudentDashboard(
+        @Header("Authorization") token: String,
+        @Query("updatedAfter") updatedAfter: String? = null,
+        @Query("limit") limit: Int? = null
+    ): DashboardResponse
 
     @GET("api/library/resources/{category}")
     suspend fun getLibraryResources(
         @Header("Authorization") token: String,
-        @Path("category") category: String
+        @Path("category") category: String,
+        @Query("page") page: Int? = null,
+        @Query("limit") limit: Int? = null
     ): LibraryResourcesResponse
 
+    @Streaming
     @GET("api/library/resources/{id}/download")
     suspend fun downloadResource(
         @Header("Authorization") token: String,
         @Path("id") resourceId: String
-    ): DownloadResourceResponse
+    ): Response<ResponseBody>
 
     @POST("api/doubts")
     suspend fun submitDoubt(
         @Header("Authorization") token: String,
         @Body request: DoubtRequest
+    ): SimpleMessageResponse
+
+    @Multipart
+    @POST("api/doubts")
+    suspend fun submitDoubtMultipart(
+        @Header("Authorization") token: String,
+        @Part("title") title: RequestBody,
+        @Part("subject") subject: RequestBody,
+        @Part("message") message: RequestBody,
+        @Part file: MultipartBody.Part? = null
     ): SimpleMessageResponse
 
     @GET("api/student/quiz/active")
@@ -70,6 +97,15 @@ interface ApiService {
         @Body request: DoubtReplyRequest
     ): SimpleMessageResponse
 
+    @Multipart
+    @POST("api/doubts/{id}/replies")
+    suspend fun submitDoubtReplyMultipart(
+        @Header("Authorization") token: String,
+        @Path("id") doubtId: String,
+        @Part("message") message: RequestBody,
+        @Part file: MultipartBody.Part? = null
+    ): SimpleMessageResponse
+
     @PUT("api/admin/doubts/{id}/status")
     suspend fun updateDoubtStatus(
         @Header("Authorization") token: String,
@@ -91,20 +127,26 @@ interface ApiService {
 
     @GET("api/admin/students")
     suspend fun getAdminStudents(
-        @Header("Authorization") token: String
+        @Header("Authorization") token: String,
+        @Query("page") page: Int? = null,
+        @Query("limit") limit: Int? = null,
+        @Query("updatedAfter") updatedAfter: String? = null
     ): AdminStudentsResponse
 
     @GET("api/admin/records/{type}")
     suspend fun getAdminRecords(
         @Header("Authorization") token: String,
-        @Path("type") type: String
+        @Path("type") type: String,
+        @Query("page") page: Int? = null,
+        @Query("limit") limit: Int? = null,
+        @Query("updatedAfter") updatedAfter: String? = null
     ): AdminRecordResponse
 
     @POST("api/admin/records/{type}")
     suspend fun addAdminRecord(
         @Header("Authorization") token: String,
         @Path("type") type: String,
-        @Body request: Map<String, @JvmSuppressWildcards Any>
+        @Body request: AdminRecordRequest
     ): SimpleMessageResponse
 
     @PUT("api/admin/records/{type}/{id}")
@@ -112,7 +154,7 @@ interface ApiService {
         @Header("Authorization") token: String,
         @Path("type") type: String,
         @Path("id") id: String,
-        @Body request: Map<String, @JvmSuppressWildcards Any>
+        @Body request: AdminRecordRequest
     ): SimpleMessageResponse
 
     @DELETE("api/admin/records/{type}/{id}")
@@ -125,7 +167,20 @@ interface ApiService {
     @POST("api/library/resources")
     suspend fun uploadStudyMaterial(
         @Header("Authorization") token: String,
-        @Body request: Map<String, @JvmSuppressWildcards Any>
+        @Body request: UploadStudyMaterialRequest
+    ): SimpleMessageResponse
+
+    @Multipart
+    @POST("api/library/resources")
+    suspend fun uploadStudyMaterialMultipart(
+        @Header("Authorization") token: String,
+        @Part("title") title: RequestBody,
+        @Part("category") category: RequestBody,
+        @Part("classSelection") classSelection: RequestBody,
+        @Part("subject") subject: RequestBody,
+        @Part("fileSize") fileSize: RequestBody,
+        @Part("allowedEmails") allowedEmails: RequestBody? = null,
+        @Part file: MultipartBody.Part
     ): SimpleMessageResponse
 
     @DELETE("api/admin/library/resources/{id}")
@@ -143,7 +198,7 @@ interface ApiService {
     suspend fun updateLibraryResource(
         @Header("Authorization") token: String,
         @Path("id") id: String,
-        @Body request: Map<String, @JvmSuppressWildcards Any>
+        @Body request: UpdateLibraryResourceRequest
     ): SimpleMessageResponse
 
     @GET("api/admin/quizzes")
@@ -214,14 +269,14 @@ interface ApiService {
     suspend fun updateStudentStatus(
         @Header("Authorization") token: String,
         @Path("id") id: String,
-        @Body request: Map<String, @JvmSuppressWildcards Any>
+        @Body request: UpdateStudentStatusRequest
     ): SimpleMessageResponse
 
     @PUT("api/admin/students/{id}")
     suspend fun updateStudent(
         @Header("Authorization") token: String,
         @Path("id") id: String,
-        @Body request: Map<String, @JvmSuppressWildcards Any>
+        @Body request: UpdateStudentRequest
     ): SimpleMessageResponse
 
     @POST("api/payments/initialize")
@@ -250,7 +305,7 @@ interface ApiService {
     suspend fun updateEnquiry(
         @Header("Authorization") token: String,
         @Path("id") id: String,
-        @Body request: Map<String, @JvmSuppressWildcards Any>
+        @Body request: UpdateEnquiryRequest
     ): SimpleMessageResponse
 
     @DELETE("api/enquiries/{id}")
@@ -262,18 +317,36 @@ interface ApiService {
     // Homework Management Endpoints
     @GET("api/student/homework")
     suspend fun getStudentHomework(
-        @Header("Authorization") token: String
+        @Header("Authorization") token: String,
+        @Query("page") page: Int? = null,
+        @Query("limit") limit: Int? = null,
+        @Query("updatedAfter") updatedAfter: String? = null
     ): StudentHomeworkResponse
 
     @GET("api/admin/homework")
     suspend fun getAdminHomework(
-        @Header("Authorization") token: String
+        @Header("Authorization") token: String,
+        @Query("page") page: Int? = null,
+        @Query("limit") limit: Int? = null,
+        @Query("updatedAfter") updatedAfter: String? = null
     ): AdminHomeworkResponse
 
     @POST("api/admin/homework")
     suspend fun createHomework(
         @Header("Authorization") token: String,
         @Body request: CreateHomeworkRequest
+    ): SimpleMessageResponse
+
+    @Multipart
+    @POST("api/admin/homework")
+    suspend fun createHomeworkMultipart(
+        @Header("Authorization") token: String,
+        @Part("class") classLevel: RequestBody,
+        @Part("subject") subject: RequestBody,
+        @Part("topic") topic: RequestBody? = null,
+        @Part("question_text") questionText: RequestBody? = null,
+        @Part("assigned_date") assignedDate: RequestBody,
+        @Part file: MultipartBody.Part? = null
     ): SimpleMessageResponse
 
     @PUT("api/admin/homework/{id}")
@@ -292,7 +365,10 @@ interface ApiService {
     // Notification Engine Endpoints
     @GET("api/notifications")
     suspend fun getNotifications(
-        @Header("Authorization") token: String
+        @Header("Authorization") token: String,
+        @Query("page") page: Int? = null,
+        @Query("limit") limit: Int? = null,
+        @Query("updatedAfter") updatedAfter: String? = null
     ): NotificationsListResponse
 
     @POST("api/admin/notifications/send")
@@ -338,13 +414,13 @@ interface ApiService {
     @POST("api/admin/quiz/refresh-fallback-bank")
     suspend fun refreshFallbackBank(
         @Header("Authorization") token: String,
-        @Body request: Map<String, @JvmSuppressWildcards Any>
+        @Body request: RefreshFallbackBankRequest
     ): SimpleMessageResponse
 
     @GET("api/admin/quiz/fallback-bank-stats")
     suspend fun getFallbackBankStats(
         @Header("Authorization") token: String
-    ): Map<String, Any>
+    ): FallbackBankStatsResponse
 
     @GET("api/app-version")
     suspend fun getAppVersion(): AppVersionResponse
@@ -355,7 +431,9 @@ data class AppVersionResponse(
     @SerializedName("latestVersionName") val latestVersionName: String = "3.1",
     @SerializedName("minSupportedVersionCode") val minSupportedVersionCode: Int = 20,
     @SerializedName("forceUpdate") val forceUpdate: Boolean = false,
-    @SerializedName("sessionLifetimeDays") val sessionLifetimeDays: Int = 7
+    @SerializedName("sessionLifetimeDays") val sessionLifetimeDays: Int = 7,
+    @SerializedName("upiVpa") val upiVpa: String? = null,
+    @SerializedName("upiPayeeName") val upiPayeeName: String? = null
 )
 
 
@@ -365,13 +443,15 @@ data class InitializePaymentRequest(
 )
 
 data class InitializePaymentResponse(
-    @SerializedName("txnRefId") val txnRefId: String
+    @SerializedName("txnRefId") val txnRefId: String,
+    @SerializedName("upiUri") val upiUri: String? = null,
+    @SerializedName("upiVpa") val upiVpa: String? = null,
+    @SerializedName("upiPayeeName") val upiPayeeName: String? = null
 )
 
 data class VerifyPaymentRequest(
     @SerializedName("txnRefId") val txnRefId: String,
-    @SerializedName("utrNumber") val utrNumber: String,
-    @SerializedName("screenshotData") val screenshotData: String? = null
+    @SerializedName("utrNumber") val utrNumber: String
 )
 
 data class UpdatePasswordRequest(

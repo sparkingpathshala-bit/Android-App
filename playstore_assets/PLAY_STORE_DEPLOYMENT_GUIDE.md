@@ -76,7 +76,7 @@ Join Sparking Pathshala today and ignite your academic journey!
 ## ⚙️ 2. App Content Declarations (Play Console Setup)
 
 ### A. Privacy Policy
-- **URL**: `https://sparkingpathshala.in/privacy-policy` (or your GitHub Pages URL hosting `docs/privacy-policy.html`)
+- **URL**: `https://sparkingpathshala.in/privacy-policy` (or your GitHub Pages URL hosting `docs/web/privacy-policy.html`)
 - **Designated Grievance Officer**: Sajjan Kumar Mallik (`sajjanmallik@sparkingpathshala.in`)
 - **Resolution Timeline**: 24-hour statutory acknowledgment, 15-day maximum grievance redressal.
 

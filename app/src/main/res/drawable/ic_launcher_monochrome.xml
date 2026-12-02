@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Stylized flame + book silhouette centered inside adaptive icon 66dp safe zone -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M54,28 C58.5,35 61.5,40.5 61.5,45.5 C61.5,50 58.1,53.5 54,53.5 C49.9,53.5 46.5,50 46.5,45.5 C46.5,40.5 49.5,35 54,28 Z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M34,58 L52,58 L52,75 L34,72 Z M56,58 L74,58 L74,72 L56,75 Z" />
+</vector>

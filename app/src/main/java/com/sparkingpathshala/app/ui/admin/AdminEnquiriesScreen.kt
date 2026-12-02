@@ -1,5 +1,6 @@
 package com.sparkingpathshala.app.ui.admin
 
+import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,9 +26,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sparkingpathshala.app.data.remote.EnquiryInfo
+import com.sparkingpathshala.app.data.remote.UpdateEnquiryRequest
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
 import com.sparkingpathshala.app.ui.common.EmptyStateView
-import com.sparkingpathshala.app.ui.theme.PrimaryBlue
+import com.sparkingpathshala.app.ui.theme.BrandPrimary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,21 +60,24 @@ fun AdminEnquiriesScreen(
                 enquiriesList = list
             }.onFailure { exception ->
                 Toast.makeText(context, "Failed to load enquiries: ${exception.localizedMessage}", Toast.LENGTH_LONG).show()
-                exception.printStackTrace()
+                Log.w("AdminEnquiries", "Failed to load enquiries", exception)
             }
         }
     }
 
-    LaunchedEffect(Unit) {
-        // Initial load
+    val isAppInForeground by com.sparkingpathshala.app.core.AppForegroundMonitor.isForeground.collectAsState()
+
+    LaunchedEffect(isAppInForeground) {
+        if (!isAppInForeground) return@LaunchedEffect
+        // Initial or foreground-resume load
         loadEnquiries(silent = enquiriesList.isNotEmpty())
-        
-        // Connect real-time Server-Sent Events stream
+
+        // Connect real-time Server-Sent Events stream only while foregrounded and in composition
         val call = viewModel.listenToEnquiriesStream {
             // Trigger silent reload on backend updates
             loadEnquiries(silent = true)
         }
-        
+
         try {
             kotlinx.coroutines.awaitCancellation()
         } finally {
@@ -120,7 +125,7 @@ fun AdminEnquiriesScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = PrimaryBlue,
+                    containerColor = BrandPrimary,
                     titleContentColor = Color.White,
                     navigationIconContentColor = Color.White
                 )
@@ -171,7 +176,7 @@ fun AdminEnquiriesScreen(
                     selectedTabIndex = filterOptions.indexOf(selectedStatusFilter).coerceAtLeast(0),
                     edgePadding = 16.dp,
                     containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = PrimaryBlue
+                    contentColor = BrandPrimary
                 ) {
                     filterOptions.forEach { status ->
                         Tab(
@@ -184,7 +189,7 @@ fun AdminEnquiriesScreen(
 
                 if (isLoading) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = PrimaryBlue)
+                        CircularProgressIndicator(color = BrandPrimary)
                     }
                 } else if (filteredEnquiries.isEmpty()) {
                     EmptyStateView(
@@ -256,11 +261,10 @@ fun AdminEnquiriesScreen(
             },
             onSubmit = { status, remarks ->
                 showEditDialog = false
-                val payload = mapOf(
-                    "status" to status,
-                    "remarks" to remarks
-                )
-                viewModel.updateAdminEnquiry(currentEnquiry.id, payload) { result ->
+                viewModel.updateAdminEnquiry(
+                    currentEnquiry.id,
+                    UpdateEnquiryRequest(status = status, remarks = remarks)
+                ) { result ->
                     selectedEnquiry = null
                     if (result.isSuccess) {
                         Toast.makeText(context, "Enquiry updated successfully.", Toast.LENGTH_SHORT).show()
@@ -315,7 +319,7 @@ fun EnquiryItemCard(
                     text = enquiry.name,
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp,
-                    color = PrimaryBlue,
+                    color = BrandPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -464,7 +468,7 @@ fun EnquiryEditDialog(
             Text(
                 text = "Update Enquiry Status",
                 fontWeight = FontWeight.Bold,
-                color = PrimaryBlue
+                color = BrandPrimary
             )
         },
         text = {
@@ -481,7 +485,7 @@ fun EnquiryEditDialog(
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text(text = "Student: ${enquiry.name}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text(text = "Enquiry Message: ${enquiry.message}", fontSize = 12.sp, color = Color.DarkGray)
+                        Text(text = "Enquiry Message: ${enquiry.message}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
 
@@ -521,7 +525,7 @@ fun EnquiryEditDialog(
         confirmButton = {
             Button(
                 onClick = { onSubmit(status, remarks) },
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary),
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Text("Save Changes", color = Color.White)

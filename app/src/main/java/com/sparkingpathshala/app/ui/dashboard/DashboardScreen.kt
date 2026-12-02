@@ -3,13 +3,8 @@ package com.sparkingpathshala.app.ui.dashboard
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -43,7 +38,6 @@ fun DashboardScreen(
     onNavigateToAdminHomework: () -> Unit = {},
     onNavigateToAdminQuizzes: () -> Unit = {},
     onNavigateToNotifications: () -> Unit = {},
-    onNavigateToAdminGuests: () -> Unit = {},
     onNavigateToDownloads: () -> Unit = {},
     content: @Composable (PaddingValues, onOpenDrawer: () -> Unit) -> Unit
 ) {
@@ -125,7 +119,6 @@ fun DashboardScreen(
                 onNavigateToAdminHomework = onNavigateToAdminHomework,
                 onNavigateToAdminQuizzes = onNavigateToAdminQuizzes,
                 onNavigateToAdminEnquiries = onNavigateToAdminEnquiries,
-                onNavigateToAdminGuests = onNavigateToAdminGuests,
                 onNavigateToHomework = onNavigateToHomework,
                 onNavigateToAttendance = onNavigateToAttendance,
                 onNavigateToFees = onNavigateToFees,

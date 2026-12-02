@@ -1,12 +1,18 @@
 package com.sparkingpathshala.app.data.repository
 
 import android.content.Context
+import android.net.Uri
 import com.sparkingpathshala.app.data.local.*
 import com.sparkingpathshala.app.data.remote.*
+import com.sparkingpathshala.app.utils.FileUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -15,12 +21,16 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.sync.withLock
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okio.buffer
+import okio.sink
 import java.io.File
 import java.io.FileOutputStream
 import java.lang.Exception
 import retrofit2.HttpException
-import org.json.JSONObject
 import com.sparkingpathshala.app.security.SecurityUtils
 
 fun isQuizExpired24Hours(scheduledStart: String, createdAt: String? = null): Boolean {
@@ -62,7 +72,20 @@ fun isQuizExpired24Hours(scheduledStart: String, createdAt: String? = null): Boo
 interface AppRepository {
     fun getUser(): Flow<UserEntity?>
     suspend fun login(email: String, password: String): Result<UserEntity>
-    suspend fun signup(name: String, email: String, classSelection: String, mobile: String, password: String): Result<String>
+    suspend fun signup(
+        name: String,
+        email: String,
+        classSelection: String,
+        mobile: String,
+        password: String,
+        parentsMobile: String? = null,
+        isMinor: Boolean = true,
+        guardianConsentVerified: Boolean = false,
+        guardianOtpToken: String? = null,
+        consentTimestamp: Long? = null
+    ): Result<String>
+    suspend fun sendGuardianOtp(parentsMobile: String, studentEmail: String): Result<String>
+    suspend fun verifyGuardianOtp(parentsMobile: String, otp: String): Result<String>
     suspend fun logout()
     suspend fun deleteAccount(): Result<Unit>
     suspend fun updatePassword(current: String, new: String): Result<Unit>
@@ -97,17 +120,29 @@ interface AppRepository {
     suspend fun getAdminDoubts(): Result<List<DoubtResponse>>
     suspend fun getDoubtReplies(doubtId: String): Result<List<DoubtReplyResponse>>
     suspend fun submitDoubt(title: String, subject: String, message: String, fileName: String?, fileData: String?): Result<Unit>
+    suspend fun submitDoubtMultipart(context: Context, title: String, subject: String, message: String, fileUri: Uri?): Result<Unit>
     suspend fun submitDoubtReply(doubtId: String, message: String, fileName: String?, fileData: String?): Result<Unit>
+    suspend fun submitDoubtReplyMultipart(context: Context, doubtId: String, message: String, fileUri: Uri?): Result<Unit>
     suspend fun updateDoubtStatus(doubtId: String, status: String): Result<Unit>
     suspend fun deleteDoubt(doubtId: String): Result<Unit>
     suspend fun submitQuiz(quizId: String, answers: Map<String, String>): Result<SubmitQuizResponse>
     
     suspend fun getAdminStudents(): Result<List<AdminStudentInfo>>
     suspend fun getAdminRecords(type: String): Result<List<AdminRecord>>
-    suspend fun addAdminRecord(type: String, data: Map<String, Any>): Result<Unit>
-    suspend fun updateAdminRecord(type: String, id: String, data: Map<String, Any>): Result<Unit>
+    suspend fun addAdminRecord(payload: AdminRecordPayload): Result<Unit>
+    suspend fun updateAdminRecord(id: String, payload: AdminRecordPayload): Result<Unit>
     suspend fun deleteAdminRecord(type: String, id: String): Result<Unit>
     suspend fun uploadStudyMaterial(title: String, category: String, classSelection: String, subject: String, fileName: String, fileSize: String, fileData: String, allowedEmails: String? = null): Result<Unit>
+    suspend fun uploadStudyMaterialMultipart(
+        context: Context,
+        title: String,
+        category: String,
+        classSelection: String,
+        subject: String,
+        fileSize: String,
+        fileUri: Uri,
+        allowedEmails: String? = null
+    ): Result<Unit>
     suspend fun deleteResource(id: String): Result<Unit>
     suspend fun updateLibraryResource(id: String, title: String, category: String, classSelection: String, subject: String, status: String, allowedEmails: String? = null): Result<Unit>
     suspend fun getAdminQuizzes(): Result<List<AdminQuizInfo>>
@@ -123,15 +158,14 @@ interface AppRepository {
     suspend fun rejectStudent(id: String): Result<Unit>
     suspend fun deleteStudent(id: String): Result<Unit>
     suspend fun updateStudentStatus(id: String, status: String): Result<Unit>
-    suspend fun updateStudent(id: String, data: Map<String, Any>): Result<Unit>
+    suspend fun updateStudent(id: String, request: UpdateStudentRequest): Result<Unit>
     
     suspend fun getAdminEnquiries(): Result<List<EnquiryInfo>>
     fun listenToEnquiriesStream(onUpdate: () -> Unit): okhttp3.Call?
-    suspend fun updateAdminEnquiry(id: String, data: Map<String, Any>): Result<Unit>
+    suspend fun updateAdminEnquiry(id: String, request: UpdateEnquiryRequest): Result<Unit>
     suspend fun deleteAdminEnquiry(id: String): Result<Unit>
 
     // Homework Management
-    fun getHomework(classLevel: String): Flow<List<HomeworkEntity>>
     fun getAllHomework(): Flow<List<HomeworkEntity>>
     suspend fun uploadHomework(
         title: String,
@@ -142,6 +176,20 @@ interface AppRepository {
         batch: String?,
         fileName: String,
         fileData: String,
+        fileType: String,
+        dueDate: String,
+        maxMarks: Int
+    ): Result<Unit>
+    suspend fun uploadHomeworkMultipart(
+        context: Context,
+        title: String,
+        description: String,
+        subject: String,
+        classLevel: String,
+        topic: String?,
+        batch: String?,
+        fileUri: Uri?,
+        fileName: String?,
         fileType: String,
         dueDate: String,
         maxMarks: Int
@@ -161,17 +209,6 @@ interface AppRepository {
     suspend fun downloadHomework(context: Context, homeworkId: String): Result<Unit>
     suspend fun purgeExpiredHomework(): Int
 
-    // Guest Mode Telemetry
-    suspend fun recordGuestTelemetry(
-        guestId: String,
-        deviceName: String,
-        deviceModel: String,
-        location: String,
-        ipAddress: String
-    )
-    fun getGuestTelemetryList(): Flow<List<GuestTelemetryEntity>>
-    suspend fun purgeExpiredGuests(): Int
-
     // Notifications Engine
     fun getStudentNotifications(role: String = "student", classLevel: String): Flow<List<NotificationEntity>>
     fun getAdminNotifications(): Flow<List<NotificationEntity>>
@@ -184,13 +221,7 @@ interface AppRepository {
     suspend fun sendNotification(notification: NotificationEntity)
     suspend fun purgeExpiredNotifications(): Int
 
-    suspend fun loginAsGuest(
-        guestId: String,
-        deviceName: String,
-        deviceModel: String,
-        location: String,
-        ipAddress: String
-    ): Result<UserEntity>
+    suspend fun loginAsGuest(guestId: String = "guest_local"): Result<UserEntity>
 
     suspend fun syncHomework(): Result<Unit>
     suspend fun syncNotifications(): Result<Unit>
@@ -203,7 +234,8 @@ interface AppRepository {
 class AppRepositoryImpl(
     private val db: AppDatabase,
     private val api: ApiService,
-    private val okHttpClient: OkHttpClient
+    private val okHttpClient: OkHttpClient,
+    private val appContext: Context? = null
 ) : AppRepository {
 
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -215,57 +247,73 @@ class AppRepositoryImpl(
     private val quizDao = db.quizDao()
     private val questionDao = db.questionDao()
     private val homeworkDao = db.homeworkDao()
-    private val guestTelemetryDao = db.guestTelemetryDao()
     private val notificationDao = db.notificationDao()
+    private val notificationStateStore = NotificationStateStore(appContext)
     private val dashboardSyncMutex = kotlinx.coroutines.sync.Mutex()
     private var lastDashboardSyncTime = 0L
+    @Volatile
+    private var lastHomeworkSyncIso: String? = null
+    @Volatile
+    private var lastHomeworkSyncUserId: String? = null
+    @Volatile
+    private var lastNotificationsSyncIso: String? = null
+    @Volatile
+    private var lastNotificationsSyncUserId: String? = null
 
-    init {
-        kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
-            try {
-                // Delete legacy announcement with stale 2024 timestamp if present
-                notificationDao.deleteNotification("notif_welcome_announcement")
+    private fun resetSyncCursors() {
+        lastDashboardSyncTime = 0L
+        lastHomeworkSyncIso = null
+        lastHomeworkSyncUserId = null
+        lastNotificationsSyncIso = null
+        lastNotificationsSyncUserId = null
+    }
 
-                notificationDao.insertNotificationIgnore(
-                    NotificationEntity(
-                        id = "notif_welcome_active",
-                        recipientRole = "all",
-                        targetClass = "All",
-                        title = "Welcome to Sparking Pathshala!",
-                        message = "Your learning dashboard is active. Access your study material, homework, doubts, and performance reports here.",
-                        category = "UPDATE",
-                        timestamp = System.currentTimeMillis(),
-                        priority = "NORMAL",
-                        isRead = false
-                    )
+    private fun String.toPlainTextBody(): RequestBody =
+        toRequestBody("text/plain; charset=utf-8".toMediaType())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun <T> activeUserFlow(
+        emptyValue: T,
+        block: (UserEntity) -> Flow<T>
+    ): Flow<T> = userDao.getUserFlow()
+        .distinctUntilChangedBy { it?.id }
+        .flatMapLatest { user ->
+            if (user == null) flowOf(emptyValue) else block(user)
+        }
+
+    private suspend fun activeUserIdOrNull(): String? = userDao.getUserDirect()?.id
+
+    private suspend fun activeUserIdOrGuest(): String = userDao.getUserDirect()?.id ?: "guest"
+
+    private suspend fun insertWelcomeNotificationForUser(userId: String) {
+        try {
+            if (notificationStateStore.isWelcomeSuppressed(userId)) return
+            notificationDao.deleteNotification(userId, "notif_welcome_announcement")
+            notificationDao.insertNotificationIgnore(
+                NotificationEntity(
+                    id = NotificationStateStore.WELCOME_NOTIFICATION_ID,
+                    recipientRole = "all",
+                    targetClass = "All",
+                    targetUserId = userId,
+                    title = "Welcome to Sparking Pathshala!",
+                    message = "Your learning dashboard is active. Access your study material, homework, doubts, and performance reports here.",
+                    category = "UPDATE",
+                    timestamp = System.currentTimeMillis(),
+                    priority = "NORMAL",
+                    isRead = false,
+                    userId = userId
                 )
-            } catch (e: Exception) {
-                // Ignore in mocked tests or if DB not yet open
-            }
+            )
+        } catch (_: Exception) {
+            // Ignore in mocked tests or if DB not yet open
         }
     }
 
-    private fun maskErrorMessage(e: Throwable, fallback: String): String {
-        val msg = e.localizedMessage ?: e.message ?: ""
-        return when {
-            e is java.net.UnknownHostException || msg.contains("Unable to resolve host", ignoreCase = true) || msg.contains("No address associated with hostname", ignoreCase = true) -> {
-                "You are currently offline. Displaying saved local materials."
-            }
-            e is java.net.SocketTimeoutException || msg.contains("timeout", ignoreCase = true) -> {
-                "Connection timed out. Please check your network and retry."
-            }
-            e is HttpException && e.code() == 401 -> {
-                "Session expired. Please log in again."
-            }
-            e is HttpException && e.code() == 404 -> {
-                "Requested content was not found."
-            }
-            msg.isNotBlank() && !msg.contains("api.sparkingpathshala.in") -> {
-                msg
-            }
-            else -> fallback
-        }
-    }
+    private fun maskErrorMessage(e: Throwable, fallback: String): String =
+        SecurityUtils.maskErrorMessage(e, fallback)
+
+    private fun <T> safeFailure(e: Throwable, fallback: String): Result<T> =
+        Result.failure(Exception(maskErrorMessage(e, fallback)))
 
     private suspend fun getAuthToken(): String {
         val user = userDao.getUserDirect() ?: return ""
@@ -298,10 +346,24 @@ class AppRepositoryImpl(
                     logout()
                 }
                 null
+            } else if (user.role != "guest") {
+                val decryptedToken = SecurityUtils.decrypt(user.token)
+                if (decryptedToken.isBlank()) {
+                    // Reject legacy v2/ECB or undecryptable tokens (fail closed and require re-login)
+                    repositoryScope.launch {
+                        logout()
+                    }
+                    null
+                } else {
+                    user.copy(
+                        loginTimestamp = effectiveTimestamp,
+                        token = decryptedToken
+                    )
+                }
             } else {
                 user.copy(
                     loginTimestamp = effectiveTimestamp,
-                    token = com.sparkingpathshala.app.security.SecurityUtils.decrypt(user.token)
+                    token = ""
                 )
             }
         } else {
@@ -314,7 +376,13 @@ class AppRepositoryImpl(
             val cleanIdentifier = email.trim()
             val cleanPassword = password.trim()
             val response = api.login(LoginRequest(cleanIdentifier, cleanPassword))
-            val status = response.user.status.lowercase()
+            val rawToken = response.token?.trim().orEmpty()
+            val remoteUser = response.user
+            val remoteId = remoteUser?.id?.trim().orEmpty()
+            if (rawToken.isEmpty() || remoteUser == null || remoteId.isEmpty()) {
+                return@withContext Result.failure(Exception("Invalid login response from server. Please try again."))
+            }
+            val status = remoteUser.status.orEmpty().trim().lowercase()
             if (status == "pending_approval" || status == "pending") {
                 return@withContext Result.failure(Exception("Your registration request is pending admin approval. You will be able to log in once the admin approves your account."))
             } else if (status == "inactive") {
@@ -323,29 +391,30 @@ class AppRepositoryImpl(
                 return@withContext Result.failure(Exception("Your registration request has been rejected. Please contact support."))
             }
             val userEntity = UserEntity(
-                id = response.user.id,
-                name = response.user.name,
-                email = response.user.email,
-                rollNo = "SP-${response.user.id}",
-                classLevel = response.user.classSelection,
-                token = com.sparkingpathshala.app.security.SecurityUtils.encrypt(response.token),
-                role = response.user.role,
+                id = remoteId,
+                name = remoteUser.name?.takeIf { it.isNotBlank() } ?: cleanIdentifier,
+                email = remoteUser.email?.takeIf { it.isNotBlank() } ?: cleanIdentifier,
+                rollNo = "SP-$remoteId",
+                classLevel = remoteUser.classSelection?.takeIf { it.isNotBlank() } ?: "All",
+                token = com.sparkingpathshala.app.security.SecurityUtils.encrypt(rawToken),
+                role = remoteUser.role?.takeIf { it.isNotBlank() } ?: "student",
                 loginTimestamp = System.currentTimeMillis()
             )
+            try {
+                okHttpClient.cache?.evictAll()
+            } catch (_: Exception) {}
             userDao.clearUser()
             userDao.insertUser(userEntity)
-            Result.success(userEntity.copy(token = response.token)) // Return decrypted token to caller memory
+            insertWelcomeNotificationForUser(userEntity.id)
+            Result.success(userEntity.copy(token = rawToken)) // Return decrypted token to caller memory
         } catch (e: HttpException) {
-            val errorMsg = try {
-                val errorBody = e.response()?.errorBody()?.string()
-                val json = JSONObject(errorBody ?: "")
-                json.optString("error", json.optString("message", "Invalid credentials. Please check email/mobile and password."))
-            } catch (ex: Exception) {
+            val errorMsg = SecurityUtils.extractSafeHttpErrorMessage(
+                e,
                 "Invalid credentials. Please check your details and try again."
-            }
+            )
             Result.failure(Exception(errorMsg))
         } catch (e: Exception) {
-            Result.failure(Exception(maskErrorMessage(e, "Login failed. Please check your connection.")))
+            safeFailure(e, "Login failed. Please check your connection.")
         }
     }
 
@@ -354,75 +423,132 @@ class AppRepositoryImpl(
         email: String,
         classSelection: String,
         mobile: String,
-        password: String
+        password: String,
+        parentsMobile: String?,
+        isMinor: Boolean,
+        guardianConsentVerified: Boolean,
+        guardianOtpToken: String?,
+        consentTimestamp: Long?
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
-            val cleanName = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(name, 100)
-            val cleanEmail = com.sparkingpathshala.app.security.SecurityUtils.sanitizeEmail(email)
-            val cleanClass = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(classSelection, 30)
-            val cleanMobile = com.sparkingpathshala.app.security.SecurityUtils.sanitizeMobile(mobile)
+            val cleanName = SecurityUtils.sanitizeInput(name, 100)
+            val cleanEmail = SecurityUtils.sanitizeEmail(email)
+            val cleanClass = SecurityUtils.sanitizeInput(classSelection, 30)
+            val cleanMobile = SecurityUtils.sanitizeMobile(mobile)
+            val cleanParentsMobile = parentsMobile?.let { SecurityUtils.sanitizeMobile(it) }?.ifBlank { null }
             val cleanPassword = password.trim()
 
-            val response = api.signup(SignupRequest(cleanName, cleanEmail, cleanClass, cleanMobile, cleanPassword))
+            if (isMinor && (!guardianConsentVerified || cleanParentsMobile == null || cleanParentsMobile.length != 10 || guardianOtpToken.isNullOrBlank())) {
+                return@withContext Result.failure(
+                    Exception("Verifiable parent/guardian mobile OTP consent is required for students under 18.")
+                )
+            }
+
+            val response = api.signup(
+                SignupRequest(
+                    name = cleanName,
+                    email = cleanEmail,
+                    classSelection = cleanClass,
+                    mobile = cleanMobile,
+                    password = cleanPassword,
+                    parentsMobile = cleanParentsMobile,
+                    isMinor = isMinor,
+                    guardianConsentVerified = guardianConsentVerified,
+                    guardianOtpToken = guardianOtpToken,
+                    consentTimestamp = consentTimestamp ?: System.currentTimeMillis()
+                )
+            )
 
             // Trigger admin notification for new signup
-            val notif = NotificationEntity(
-                id = "notif_reg_${System.currentTimeMillis()}",
-                recipientRole = "admin",
-                targetClass = "All",
-                title = "New Student Registration",
-                message = "$cleanName ($cleanClass) has registered and is pending approval.",
-                category = "SIGNUP",
-                timestamp = System.currentTimeMillis(),
-                priority = "HIGH"
-            )
-            notificationDao.insertNotification(notif)
+            val uid = activeUserIdOrNull()
+            if (uid != null) {
+                val notif = NotificationEntity(
+                    id = "notif_reg_${System.currentTimeMillis()}",
+                    recipientRole = "admin",
+                    targetClass = "All",
+                    title = "New Student Registration",
+                    message = "$cleanName ($cleanClass) has registered and is pending approval.",
+                    category = "SIGNUP",
+                    timestamp = System.currentTimeMillis(),
+                    priority = "HIGH",
+                    userId = uid
+                )
+                notificationDao.insertNotification(notif)
+            }
 
             Result.success(response.message)
         } catch (e: HttpException) {
-            val errorMsg = try {
-                val errorBody = e.response()?.errorBody()?.string()
-                val json = JSONObject(errorBody ?: "")
-                json.optString("error", json.optString("message", "Registration failed. Please check your inputs."))
-            } catch (ex: Exception) {
+            val errorMsg = SecurityUtils.extractSafeHttpErrorMessage(
+                e,
                 "Registration failed. Please check your details."
-            }
+            )
             Result.failure(Exception(errorMsg))
         } catch (e: Exception) {
-            Result.failure(Exception(maskErrorMessage(e, "Registration failed. Please check your connection.")))
+            safeFailure(e, "Registration failed. Please check your connection.")
+        }
+    }
+
+    override suspend fun sendGuardianOtp(parentsMobile: String, studentEmail: String): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val cleanGuardianMobile = SecurityUtils.sanitizeMobile(parentsMobile)
+            val cleanStudentEmail = SecurityUtils.sanitizeEmail(studentEmail)
+            if (cleanGuardianMobile.length != 10) {
+                return@withContext Result.failure(Exception("Parent/guardian mobile number must be 10 digits."))
+            }
+            val response = api.sendGuardianOtp(GuardianOtpSendRequest(cleanGuardianMobile, cleanStudentEmail))
+            Result.success(response.message)
+        } catch (e: HttpException) {
+            Result.failure(Exception(SecurityUtils.extractSafeHttpErrorMessage(e, "Unable to send guardian verification OTP.")))
+        } catch (e: Exception) {
+            safeFailure(e, "Unable to send guardian verification OTP. Please check your connection.")
+        }
+    }
+
+    override suspend fun verifyGuardianOtp(parentsMobile: String, otp: String): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val cleanGuardianMobile = SecurityUtils.sanitizeMobile(parentsMobile)
+            val cleanOtp = otp.filter { it.isDigit() }
+            if (cleanGuardianMobile.length != 10 || cleanOtp.length !in 4..8) {
+                return@withContext Result.failure(Exception("Enter a valid guardian OTP code."))
+            }
+            val response = api.verifyGuardianOtp(GuardianOtpVerifyRequest(cleanGuardianMobile, cleanOtp))
+            val token = response.consentToken
+            if (response.verified && !token.isNullOrBlank()) {
+                Result.success(token)
+            } else {
+                Result.failure(Exception(response.message?.takeIf { SecurityUtils.isSafeUserErrorMessage(it) } ?: "Invalid or expired guardian OTP."))
+            }
+        } catch (e: HttpException) {
+            Result.failure(Exception(SecurityUtils.extractSafeHttpErrorMessage(e, "Guardian OTP verification failed.")))
+        } catch (e: Exception) {
+            safeFailure(e, "Guardian OTP verification failed. Please check your connection.")
         }
     }
 
     override suspend fun logout() = withContext(Dispatchers.IO) {
-        userDao.clearUser()
-        feeDao.clearFees()
-        resultDao.clearResults()
-        attendanceDao.clearAttendance()
-        studyMaterialDao.clearNonDownloadedMaterials()
-        quizDao.clearQuizzes()
-        questionDao.clearQuestions()
-        homeworkDao.clearNonDownloadedHomework()
-        notificationDao.clearNotifications()
+        resetSyncCursors()
+        com.sparkingpathshala.app.core.AuthSessionManager.clearLocalSession(db, okHttpClient, appContext)
     }
 
     override suspend fun deleteAccount(): Result<Unit> = withContext(Dispatchers.IO) {
         try {
+            val user = userDao.getUserDirect()
             val token = getAuthToken()
-            if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
+            if (token.isEmpty() || user == null) return@withContext Result.failure(Exception("Not authenticated"))
             api.deleteAccount(token)
-            logout()
+            resetSyncCursors()
+            notificationStateStore.clearUser(user.id)
+            com.sparkingpathshala.app.core.AuthSessionManager.purgeAllDataForUser(
+                db = db,
+                okHttpClient = okHttpClient,
+                context = appContext,
+                userId = user.id
+            )
             Result.success(Unit)
         } catch (e: HttpException) {
-            val errorMsg = try {
-                val errorBody = e.response()?.errorBody()?.string()
-                val json = JSONObject(errorBody ?: "")
-                json.optString("error", json.optString("message", "Account deletion failed"))
-            } catch (ex: Exception) {
-                "Account deletion failed: ${e.message()}"
-            }
-            Result.failure(Exception(errorMsg))
+            Result.failure(Exception(SecurityUtils.extractSafeHttpErrorMessage(e, "Account deletion failed. Please try again.")))
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Account deletion failed. Please check your connection.")
         }
     }
 
@@ -433,16 +559,9 @@ class AppRepositoryImpl(
             api.updatePassword(token, UpdatePasswordRequest(current, new))
             Result.success(Unit)
         } catch (e: HttpException) {
-            val errorMsg = try {
-                val errorBody = e.response()?.errorBody()?.string()
-                val json = JSONObject(errorBody ?: "")
-                json.optString("error", json.optString("message", "Password update failed"))
-            } catch (ex: Exception) {
-                "Password update failed: ${e.message()}"
-            }
-            Result.failure(Exception(errorMsg))
+            Result.failure(Exception(SecurityUtils.extractSafeHttpErrorMessage(e, "Password update failed. Please try again.")))
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Password update failed. Please check your connection.")
         }
     }
 
@@ -479,12 +598,14 @@ class AppRepositoryImpl(
                 return@withContext Result.success(Unit)
             }
             try {
+                val user = userDao.getUserDirect() ?: return@withContext Result.success(Unit)
+                val uid = user.id
                 val token = getAuthToken()
                 if (token.isEmpty()) return@withContext Result.success(Unit)
 
-                val response = retryWithExponentialBackoff { api.getStudentDashboard(token) }
+                val response = retryWithExponentialBackoff { api.getStudentDashboard(token, limit = 100) }
 
-                // Sync Fees atomically
+                // Sync Fees atomically scoped by userId
                 val fees = response.fees.map {
                     FeeEntity(
                         id = it.id,
@@ -499,12 +620,13 @@ class AppRepositoryImpl(
                         amountPaid = it.amountPaid,
                         adjustedAmount = it.adjustedAmount,
                         remarks = it.remarks,
-                        paymentMode = it.paymentMode
+                        paymentMode = it.paymentMode,
+                        userId = uid
                     )
                 }
-                feeDao.replaceAllFees(fees)
+                feeDao.replaceAllFees(uid, fees)
 
-                // Sync Results atomically
+                // Sync Results atomically scoped by userId
                 val results = response.results.map {
                     ResultEntity(
                         id = it.id,
@@ -512,20 +634,22 @@ class AppRepositoryImpl(
                         marksObtained = it.marksObtained,
                         maxMarks = it.maxMarks,
                         examType = "Evaluation",
-                        date = it.examDate
+                        date = it.examDate,
+                        userId = uid
                     )
                 }
-                resultDao.replaceAllResults(results)
+                resultDao.replaceAllResults(uid, results)
 
-                // Sync Attendance atomically
+                // Sync Attendance atomically scoped by userId
                 val attendance = response.attendance.map {
                     AttendanceEntity(
                         date = it.date,
                         isPresent = it.status.equals("Present", ignoreCase = true),
-                        remarks = it.status
+                        remarks = it.status,
+                        userId = uid
                     )
                 }
-                attendanceDao.replaceAllAttendance(attendance)
+                attendanceDao.replaceAllAttendance(uid, attendance)
 
                 lastDashboardSyncTime = System.currentTimeMillis()
                 Result.success(Unit)
@@ -538,30 +662,39 @@ class AppRepositoryImpl(
                     }
                     Result.failure(Exception("Session expired. Please log in again."))
                 } else {
-                    Result.failure(e)
+                    safeFailure(e, "Failed to sync academic dashboard.")
                 }
             }
         }
     }
 
-    override fun getFees(): Flow<List<FeeEntity>> = feeDao.getFeesFlow()
+    override fun getFees(): Flow<List<FeeEntity>> = activeUserFlow(emptyList()) { user ->
+        feeDao.getFeesFlow(user.id)
+    }
 
     override suspend fun syncFees(): Result<Unit> = syncDashboard()
 
-    override fun getResults(): Flow<List<ResultEntity>> = resultDao.getResultsFlow()
+    override fun getResults(): Flow<List<ResultEntity>> = activeUserFlow(emptyList()) { user ->
+        resultDao.getResultsFlow(user.id)
+    }
 
     override suspend fun syncResults(): Result<Unit> = syncDashboard()
 
-    override fun getAttendance(): Flow<List<AttendanceEntity>> = attendanceDao.getAttendanceFlow()
+    override fun getAttendance(): Flow<List<AttendanceEntity>> = activeUserFlow(emptyList()) { user ->
+        attendanceDao.getAttendanceFlow(user.id)
+    }
 
     override suspend fun syncAttendance(): Result<Unit> = syncDashboard()
 
-    override fun getStudyMaterials(): Flow<List<StudyMaterialEntity>> = studyMaterialDao.getAllMaterialsFlow()
+    override fun getStudyMaterials(): Flow<List<StudyMaterialEntity>> = activeUserFlow(emptyList()) { user ->
+        studyMaterialDao.getAllMaterialsFlow(user.id)
+    }
 
     override suspend fun syncStudyMaterials(): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val token = getAuthToken()
             val user = userDao.getUserDirect()
+            val uid = user?.id ?: "guest"
             val allResources = if (user.isAdmin() && token.isNotEmpty()) {
                 try { retryWithExponentialBackoff { api.getAllLibraryResourcesAdmin(token) }.resources } catch (e: Exception) { emptyList() }
             } else {
@@ -576,7 +709,7 @@ class AppRepositoryImpl(
             }
 
             if (allResources.isNotEmpty()) {
-                val downloadedMap = studyMaterialDao.getAllDownloadedMaterials().associateBy { it.id }
+                val downloadedMap = studyMaterialDao.getAllDownloadedMaterials(uid).associateBy { it.id }
                 val materials = allResources.map { res ->
                     val existing = downloadedMap[res.id]
                     val fileExists = existing != null && existing.localPath.isNotBlank() && java.io.File(existing.localPath).exists()
@@ -586,19 +719,20 @@ class AppRepositoryImpl(
                         description = "${res.subject} Material - Category: ${res.category}",
                         subject = res.subject,
                         fileUrl = "api/library/resources/${res.id}/download",
-                        localPath = if (fileExists) (existing?.localPath ?: "") else "",
+                        localPath = if (fileExists) existing.localPath else "",
                         isDownloaded = fileExists,
                         classLevel = res.classSelection,
                         category = res.category,
                         status = res.status ?: "active",
-                        allowedEmails = res.allowedEmails
+                        allowedEmails = res.allowedEmails,
+                        userId = uid
                     )
                 }
-                studyMaterialDao.replaceMaterials(materials)
+                studyMaterialDao.replaceMaterials(uid, materials)
             }
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -606,44 +740,45 @@ class AppRepositoryImpl(
         try {
             val token = getAuthToken()
             if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
+            val uid = activeUserIdOrNull() ?: return@withContext Result.failure(Exception("Not authenticated"))
 
-            val material = studyMaterialDao.getMaterialById(materialId)
+            val material = studyMaterialDao.getMaterialById(uid, materialId)
                 ?: return@withContext Result.failure(Exception("Material not found in database"))
 
             val response = api.downloadResource(token, materialId)
-            val base64Data = response.fileData
-
-            val cleanBase64 = if (base64Data.contains(",")) {
-                base64Data.substring(base64Data.indexOf(",") + 1)
-            } else {
-                base64Data
+            if (!response.isSuccessful) {
+                throw HttpException(response)
             }
+            val body = response.body()
+                ?: return@withContext Result.failure(Exception("Empty download stream received."))
 
-            val fileBytes = android.util.Base64.decode(cleanBase64, android.util.Base64.DEFAULT)
-
-            val downloadsDir = File(context.filesDir, "downloads")
+            val safeUid = SecurityUtils.sanitizeFileName(uid)
+            val downloadsDir = File(context.filesDir, "users/$safeUid/downloads")
             if (!downloadsDir.exists()) {
                 downloadsDir.mkdirs()
             }
 
             val targetFile = File(downloadsDir, "material_$materialId.pdf")
-            FileOutputStream(targetFile).use { output ->
-                output.write(fileBytes)
+            body.use { responseBody ->
+                val contentType = responseBody.contentType()?.toString() ?: response.headers()["Content-Type"]
+                FileUtils.writeStreamOrJsonBase64ToFile(responseBody, contentType, targetFile)
             }
 
             val updated = material.copy(
                 localPath = targetFile.absolutePath,
-                isDownloaded = true
+                isDownloaded = true,
+                userId = uid
             )
             studyMaterialDao.updateMaterial(updated)
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
     override suspend fun deleteDownloadedMaterial(materialId: String) = withContext(Dispatchers.IO) {
-        val material = studyMaterialDao.getMaterialById(materialId)
+        val uid = activeUserIdOrNull() ?: return@withContext
+        val material = studyMaterialDao.getMaterialById(uid, materialId)
         if (material != null && material.isDownloaded) {
             val file = File(material.localPath)
             if (file.exists()) {
@@ -658,7 +793,8 @@ class AppRepositoryImpl(
     }
 
     override suspend fun deleteDownloadedHomework(homeworkId: String) = withContext(Dispatchers.IO) {
-        val hw = homeworkDao.getHomeworkById(homeworkId)
+        val uid = activeUserIdOrNull() ?: return@withContext
+        val hw = homeworkDao.getHomeworkById(uid, homeworkId)
         if (hw != null && hw.isDownloaded) {
             if (hw.localPath.isNotBlank()) {
                 val file = File(hw.localPath)
@@ -683,29 +819,41 @@ class AppRepositoryImpl(
             )
             Result.success(response.message)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
-    override fun getQuizzes(): Flow<List<QuizEntity>> = quizDao.getQuizzesFlow()
+    override fun getQuizzes(): Flow<List<QuizEntity>> = activeUserFlow(emptyList()) { user ->
+        quizDao.getQuizzesFlow(user.id)
+    }
 
-    override fun getQuestions(quizId: String): Flow<List<QuestionEntity>> = questionDao.getQuestionsFlow(quizId)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun getQuestions(quizId: String): Flow<List<QuestionEntity>> = userDao.getUserFlow()
+        .distinctUntilChangedBy { it?.id }
+        .flatMapLatest { user ->
+            val uid = user?.id ?: if (quizId == "practice_quiz" || quizId.startsWith("practice_")) "guest" else return@flatMapLatest flowOf(emptyList())
+            questionDao.getQuestionsFlow(uid, quizId)
+        }
 
     override suspend fun saveQuestions(questions: List<QuestionEntity>) {
-        questionDao.insertQuestions(questions)
+        val uid = activeUserIdOrGuest()
+        questionDao.insertQuestions(questions.map { it.copy(userId = uid) })
     }
 
     override suspend fun deleteQuestionsByQuizId(quizId: String) {
-        questionDao.deleteQuestionsByQuizId(quizId)
+        val uid = activeUserIdOrGuest()
+        questionDao.deleteQuestionsByQuizId(uid, quizId)
     }
 
     override suspend fun syncQuizzes(): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val token = getAuthToken()
+            val uid = activeUserIdOrNull() ?: return@withContext Result.success(Unit)
             if (token.isEmpty()) return@withContext Result.success(Unit)
 
             try {
                 val response = retryWithExponentialBackoff { api.getActiveQuiz(token) }
+                val alreadyAttempted = response.attempted == true
 
                 val quiz = QuizEntity(
                     id = response.quiz.id,
@@ -714,11 +862,13 @@ class AppRepositoryImpl(
                     subject = response.quiz.subject,
                     numQuestions = response.questions.size,
                     classLevel = response.quiz.classSelection,
-                    attempted = response.attempted ?: false,
+                    attempted = alreadyAttempted,
                     score = response.score,
-                    totalQuestions = response.totalQuestions
+                    totalQuestions = response.totalQuestions,
+                    userId = uid
                 )
 
+                // Never store answer keys/explanations in Room for unattempted graded slot quizzes
                 val questions = response.questions.map {
                     QuestionEntity(
                         id = it.id,
@@ -728,31 +878,35 @@ class AppRepositoryImpl(
                         optionB = it.optionB,
                         optionC = it.optionC,
                         optionD = it.optionD,
-                        correctAnswer = when (it.correctOption?.uppercase()) {
-                            "A" -> 0
-                            "B" -> 1
-                            "C" -> 2
-                            "D" -> 3
-                            else -> 0
+                        correctAnswer = if (alreadyAttempted) {
+                            when (it.correctOption?.uppercase()) {
+                                "A" -> 0
+                                "B" -> 1
+                                "C" -> 2
+                                "D" -> 3
+                                else -> -1
+                            }
+                        } else {
+                            -1
                         },
-                        explanation = it.explanation ?: ""
+                        explanation = if (alreadyAttempted) (it.explanation ?: "") else "",
+                        userId = uid
                     )
                 }
-                quizDao.replaceAllQuizzes(listOf(quiz))
-                questionDao.replaceQuestions(response.quiz.id, questions)
+                quizDao.replaceAllQuizzes(uid, listOf(quiz))
+                questionDao.replaceQuestions(uid, response.quiz.id, questions)
                 Result.success(Unit)
             } catch (e: retrofit2.HttpException) {
                 if (e.code() == 404 || e.code() == 401) {
-                    // No active quiz found or unauthenticated session.
-                    quizDao.clearQuizzes()
-                    questionDao.clearQuestions()
+                    quizDao.clearQuizzesForUser(uid)
+                    questionDao.clearQuestionsForUser(uid)
                     Result.success(Unit)
                 } else {
-                    Result.failure(e)
+                    safeFailure(e, "Failed to sync active quiz. Please check your connection.")
                 }
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -763,7 +917,7 @@ class AppRepositoryImpl(
             val response = api.getStudentDoubts(token)
             Result.success(response.doubts)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -774,7 +928,7 @@ class AppRepositoryImpl(
             val response = api.getAdminDoubts(token)
             Result.success(response.doubts)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -785,7 +939,106 @@ class AppRepositoryImpl(
             val response = api.getDoubtReplies(token, doubtId)
             Result.success(response.replies)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
+        }
+    }
+
+    private suspend fun insertDoubtNotification(title: String, cleanMessage: String) {
+        val currentUser = userDao.getUserDirect() ?: return
+        val uid = currentUser.id
+        val notif = NotificationEntity(
+            id = "notif_doubt_${System.currentTimeMillis()}",
+            recipientRole = "admin",
+            targetClass = "All",
+            title = title,
+            message = "${currentUser.name} (${currentUser.classLevel}) asked: \"$cleanMessage\"",
+            category = "DOUBT",
+            timestamp = System.currentTimeMillis(),
+            priority = "HIGH",
+            userId = uid
+        )
+        notificationDao.insertNotification(notif)
+    }
+
+    private suspend fun insertDoubtReplyNotification(cleanMessage: String) {
+        val currentUser = userDao.getUserDirect() ?: return
+        val uid = currentUser.id
+        if (currentUser.isAdmin()) {
+            val facultyName = currentUser.name.ifBlank { "Faculty" }
+            val notif = NotificationEntity(
+                id = "notif_rep_${System.currentTimeMillis()}",
+                recipientRole = "student",
+                targetClass = "All",
+                title = "Faculty Replied to Doubt",
+                message = "$facultyName replied: \"$cleanMessage\"",
+                category = "DOUBT",
+                timestamp = System.currentTimeMillis(),
+                priority = "HIGH",
+                userId = uid
+            )
+            notificationDao.insertNotification(notif)
+        } else {
+            val notif = NotificationEntity(
+                id = "notif_rep_${System.currentTimeMillis()}",
+                recipientRole = "admin",
+                targetClass = "All",
+                title = "Student Follow-up on Doubt",
+                message = "${currentUser.name} (${currentUser.classLevel}) replied: \"$cleanMessage\"",
+                category = "DOUBT",
+                timestamp = System.currentTimeMillis(),
+                priority = "NORMAL",
+                userId = uid
+            )
+            notificationDao.insertNotification(notif)
+        }
+    }
+
+    private data class StagedDoubtAttachment(
+        val fileName: String,
+        val tempFile: File,
+        val part: okhttp3.MultipartBody.Part
+    )
+
+    private suspend fun stageDoubtAttachment(
+        context: Context,
+        fileUri: Uri
+    ): Result<StagedDoubtAttachment> {
+        val compressed = FileUtils.compressImageUriToTempFile(context, fileUri).getOrElse { err ->
+            return Result.failure(err)
+        }
+        val mime = if (compressed.first.endsWith(".jpg", true) || compressed.first.endsWith(".jpeg", true)) {
+            "image/jpeg"
+        } else {
+            context.contentResolver.getType(fileUri) ?: "application/octet-stream"
+        }
+        val part = FileUtils.createFileMultipartPart("file", compressed.first, compressed.second, mime)
+        return Result.success(StagedDoubtAttachment(compressed.first, compressed.second, part))
+    }
+
+    private fun shouldFallbackMultipartToJson(error: Throwable): Boolean =
+        error is HttpException && error.code() in setOf(400, 415, 422)
+
+    private fun encodeAttachmentToBase64(file: File): String {
+        val maxBytes = 10L * 1024L * 1024L
+        if (file.length() > maxBytes) {
+            throw IllegalArgumentException("Attachment exceeds 10 MB limit after compression.")
+        }
+        return java.util.Base64.getEncoder().encodeToString(file.readBytes())
+    }
+
+    private suspend fun encodeUriToBase64ForFallback(
+        context: Context,
+        uri: Uri,
+        fallbackFileName: String? = null
+    ): Pair<String, String> {
+        var stagedFile: File? = null
+        return try {
+            val (resolvedName, tempFile) = FileUtils.compressImageUriToTempFile(context, uri).getOrThrow()
+            stagedFile = tempFile
+            val finalName = resolvedName.ifBlank { fallbackFileName ?: "attachment" }
+            finalName to encodeAttachmentToBase64(tempFile)
+        } finally {
+            try { stagedFile?.delete() } catch (_: Exception) {}
         }
     }
 
@@ -799,34 +1052,79 @@ class AppRepositoryImpl(
         try {
             val token = getAuthToken()
             if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
-            val cleanTitle = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(title, 100)
-            val cleanSubject = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(subject, 50)
-            val cleanMessage = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(message, 1000)
+            val cleanTitle = SecurityUtils.sanitizeInput(title, 100)
+            val cleanSubject = SecurityUtils.sanitizeInput(subject, 50)
+            val cleanMessage = SecurityUtils.sanitizeInput(message, 1000)
+            if (cleanTitle.isBlank() || cleanSubject.isBlank() || cleanMessage.isBlank()) {
+                return@withContext Result.failure(Exception("Please fill in Subject, Title, and Doubt Description."))
+            }
 
             api.submitDoubt(
                 token = token,
                 request = DoubtRequest(cleanTitle, cleanSubject, cleanMessage, fileName, fileData)
             )
-
-            // Trigger notification for Admin
-            val user = userDao.getUserDirect()
-            val studentName = user?.name ?: "A Student"
-            val studentClass = user?.classLevel ?: "All"
-            val notif = NotificationEntity(
-                id = "notif_doubt_${System.currentTimeMillis()}",
-                recipientRole = "admin",
-                targetClass = "All",
-                title = "New Doubt: $cleanTitle",
-                message = "$studentName ($studentClass) asked: \"$cleanMessage\"",
-                category = "DOUBT",
-                timestamp = System.currentTimeMillis(),
-                priority = "HIGH"
-            )
-            notificationDao.insertNotification(notif)
-
+            insertDoubtNotification("New Doubt: $cleanTitle", cleanMessage)
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
+        }
+    }
+
+    override suspend fun submitDoubtMultipart(
+        context: Context,
+        title: String,
+        subject: String,
+        message: String,
+        fileUri: Uri?
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        var stagedTempFile: File? = null
+        try {
+            val token = getAuthToken()
+            if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
+            val cleanTitle = SecurityUtils.sanitizeInput(title, 100)
+            val cleanSubject = SecurityUtils.sanitizeInput(subject, 50)
+            val cleanMessage = SecurityUtils.sanitizeInput(message, 1000)
+            if (cleanTitle.isBlank() || cleanSubject.isBlank() || cleanMessage.isBlank()) {
+                return@withContext Result.failure(Exception("Please fill in Subject, Title, and Doubt Description."))
+            }
+
+            val staged = if (fileUri != null) {
+                stageDoubtAttachment(context, fileUri).getOrElse { err ->
+                    return@withContext safeFailure(err, "Unable to process attachment.")
+                }
+            } else {
+                null
+            }
+            stagedTempFile = staged?.tempFile
+
+            try {
+                api.submitDoubtMultipart(
+                    token = token,
+                    title = cleanTitle.toPlainTextBody(),
+                    subject = cleanSubject.toPlainTextBody(),
+                    message = cleanMessage.toPlainTextBody(),
+                    file = staged?.part
+                )
+            } catch (e: Exception) {
+                if (!shouldFallbackMultipartToJson(e)) throw e
+                // Legacy Express routes without multer leave req.body empty on multipart requests; retry via JSON.
+                api.submitDoubt(
+                    token = token,
+                    request = DoubtRequest(
+                        title = cleanTitle,
+                        subject = cleanSubject,
+                        message = cleanMessage,
+                        fileName = staged?.fileName,
+                        fileData = staged?.let { encodeAttachmentToBase64(it.tempFile) }
+                    )
+                )
+            }
+            insertDoubtNotification("New Doubt: $cleanTitle", cleanMessage)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
+        } finally {
+            try { stagedTempFile?.delete() } catch (_: Exception) {}
         }
     }
 
@@ -839,50 +1137,72 @@ class AppRepositoryImpl(
         try {
             val token = getAuthToken()
             if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
-            val cleanMessage = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(message, 1000)
+            val cleanMessage = SecurityUtils.sanitizeInput(message, 1000)
+            if (cleanMessage.isBlank() && fileData.isNullOrBlank()) {
+                return@withContext Result.failure(Exception("Please write a reply or attach an image."))
+            }
 
             api.submitDoubtReply(
                 token = token,
                 doubtId = doubtId,
                 request = DoubtReplyRequest(cleanMessage, fileName, fileData)
             )
-
-            val currentUser = userDao.getUserDirect()
-            val isAdmin = currentUser.isAdmin()
-
-            if (isAdmin) {
-                // Admin replied -> Notify Student(s)
-                val notif = NotificationEntity(
-                    id = "notif_rep_${System.currentTimeMillis()}",
-                    recipientRole = "student",
-                    targetClass = "All",
-                    title = "Faculty Replied to Doubt",
-                    message = "Faculty Sajjan Mallik replied: \"$cleanMessage\"",
-                    category = "DOUBT",
-                    timestamp = System.currentTimeMillis(),
-                    priority = "HIGH"
-                )
-                notificationDao.insertNotification(notif)
-            } else {
-                // Student replied -> Notify Admin
-                val studentName = currentUser?.name ?: "Student"
-                val studentClass = currentUser?.classLevel ?: "All"
-                val notif = NotificationEntity(
-                    id = "notif_rep_${System.currentTimeMillis()}",
-                    recipientRole = "admin",
-                    targetClass = "All",
-                    title = "Student Follow-up on Doubt",
-                    message = "$studentName ($studentClass) replied: \"$cleanMessage\"",
-                    category = "DOUBT",
-                    timestamp = System.currentTimeMillis(),
-                    priority = "NORMAL"
-                )
-                notificationDao.insertNotification(notif)
-            }
-
+            insertDoubtReplyNotification(cleanMessage)
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
+        }
+    }
+
+    override suspend fun submitDoubtReplyMultipart(
+        context: Context,
+        doubtId: String,
+        message: String,
+        fileUri: Uri?
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        var stagedTempFile: File? = null
+        try {
+            val token = getAuthToken()
+            if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
+            val cleanMessage = SecurityUtils.sanitizeInput(message, 1000)
+            if (cleanMessage.isBlank() && fileUri == null) {
+                return@withContext Result.failure(Exception("Please write a reply or attach an image."))
+            }
+
+            val staged = if (fileUri != null) {
+                stageDoubtAttachment(context, fileUri).getOrElse { err ->
+                    return@withContext safeFailure(err, "Unable to process reply attachment.")
+                }
+            } else {
+                null
+            }
+            stagedTempFile = staged?.tempFile
+
+            try {
+                api.submitDoubtReplyMultipart(
+                    token = token,
+                    doubtId = doubtId,
+                    message = cleanMessage.toPlainTextBody(),
+                    file = staged?.part
+                )
+            } catch (e: Exception) {
+                if (!shouldFallbackMultipartToJson(e)) throw e
+                api.submitDoubtReply(
+                    token = token,
+                    doubtId = doubtId,
+                    request = DoubtReplyRequest(
+                        message = cleanMessage,
+                        fileName = staged?.fileName,
+                        fileData = staged?.let { encodeAttachmentToBase64(it.tempFile) }
+                    )
+                )
+            }
+            insertDoubtReplyNotification(cleanMessage)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
+        } finally {
+            try { stagedTempFile?.delete() } catch (_: Exception) {}
         }
     }
 
@@ -897,7 +1217,7 @@ class AppRepositoryImpl(
             )
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -908,14 +1228,14 @@ class AppRepositoryImpl(
             api.deleteDoubt(token, doubtId)
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
-    private suspend fun gradeQuizLocally(quizId: String, answers: Map<String, String>): SubmitQuizResponse {
-        val dbQuestionsByQuiz = questionDao.getQuestionsFlow(quizId).first()
+    private suspend fun gradeQuizLocally(userId: String, quizId: String, answers: Map<String, String>): SubmitQuizResponse {
+        val dbQuestionsByQuiz = questionDao.getQuestionsFlow(userId, quizId).first()
         val dbQuestionsByIds = if (dbQuestionsByQuiz.size < answers.size) {
-            questionDao.getQuestionsByIds(answers.keys.toList())
+            questionDao.getQuestionsByIds(userId, answers.keys.toList())
         } else {
             emptyList()
         }
@@ -988,22 +1308,35 @@ class AppRepositoryImpl(
     override suspend fun submitQuiz(quizId: String, answers: Map<String, String>): Result<SubmitQuizResponse> = withContext(Dispatchers.IO) {
         try {
             val token = getAuthToken()
+            val uid = activeUserIdOrGuest()
             val isGuest = token.isEmpty()
+            val isPracticeQuiz = quizId == "practice_quiz" || quizId.startsWith("practice_")
 
-            val response = if (isGuest || quizId == "practice_quiz" || quizId.startsWith("practice_")) {
-                gradeQuizLocally(quizId, answers)
-            } else {
-                try {
-                    api.submitQuiz(
-                        token = token,
-                        request = SubmitQuizRequest(quizId, answers)
-                    )
-                } catch (e: Exception) {
-                    gradeQuizLocally(quizId, answers)
+            val response = if (isPracticeQuiz) {
+                if (isGuest) {
+                    gradeQuizLocally(uid, quizId, answers)
+                } else {
+                    try {
+                        api.submitQuiz(
+                            token = token,
+                            request = SubmitQuizRequest(quizId, answers)
+                        )
+                    } catch (_: Exception) {
+                        gradeQuizLocally(uid, quizId, answers)
+                    }
                 }
+            } else {
+                if (isGuest) {
+                    return@withContext Result.failure(Exception("Please log in to submit graded slot quizzes."))
+                }
+                // Graded slot quizzes must be graded authoritatively on the backend (no local fallback).
+                api.submitQuiz(
+                    token = token,
+                    request = SubmitQuizRequest(quizId, answers)
+                )
             }
 
-            // Cache the graded questions in local DB so that review screen has them
+            // Cache the graded questions in local DB scoped to userId so review screen has them
             val entities = response.questions.map { res ->
                 val correctIndex = when (res.correctOption?.uppercase()) {
                     "A" -> 0
@@ -1036,7 +1369,8 @@ class AppRepositoryImpl(
                     optionC = res.optionC,
                     optionD = res.optionD,
                     correctAnswer = correctIndex,
-                    explanation = cleanExpl
+                    explanation = cleanExpl,
+                    userId = uid
                 )
             }
             if (entities.isNotEmpty()) {
@@ -1044,11 +1378,11 @@ class AppRepositoryImpl(
             }
 
             // Also mark as attempted locally to ensure instant vanishing from dashboard
-            db.quizDao().updateQuizResult(quizId, true, response.score)
+            db.quizDao().updateQuizResult(uid, quizId, true, response.score)
 
             Result.success(response)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Failed to submit quiz. Please check your connection and retry.")
         }
     }
 
@@ -1056,10 +1390,10 @@ class AppRepositoryImpl(
         try {
             val token = getAuthToken()
             if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
-            val response = api.getAdminStudents(token)
+            val response = api.getAdminStudents(token, page = 1, limit = 100)
             Result.success(response.students)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -1067,32 +1401,32 @@ class AppRepositoryImpl(
         try {
             val token = getAuthToken()
             if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
-            val response = api.getAdminRecords(token, type)
+            val response = api.getAdminRecords(token, type, page = 1, limit = 100)
             Result.success(response.records)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
-    override suspend fun addAdminRecord(type: String, data: Map<String, Any>): Result<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun addAdminRecord(payload: AdminRecordPayload): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val token = getAuthToken()
             if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
-            api.addAdminRecord(token, type, data)
+            api.addAdminRecord(token, payload.type, payload.toRequestDto())
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
-    override suspend fun updateAdminRecord(type: String, id: String, data: Map<String, Any>): Result<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun updateAdminRecord(id: String, payload: AdminRecordPayload): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val token = getAuthToken()
             if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
-            api.updateAdminRecord(token, type, id, data)
+            api.updateAdminRecord(token, payload.type, id, payload.toRequestDto())
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -1103,7 +1437,7 @@ class AppRepositoryImpl(
             api.deleteAdminRecord(token, type, id)
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -1120,35 +1454,83 @@ class AppRepositoryImpl(
         try {
             val token = getAuthToken()
             if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
-            val payload = mutableMapOf<String, Any>(
-                "title" to title,
-                "category" to category,
-                "classSelection" to classSelection,
-                "subject" to subject,
-                "fileName" to fileName,
-                "fileSize" to fileSize,
-                "fileData" to fileData
+            val payload = UploadStudyMaterialRequest(
+                title = title,
+                category = category,
+                classSelection = classSelection,
+                subject = subject,
+                fileName = fileName,
+                fileSize = fileSize,
+                fileData = fileData,
+                allowedEmails = allowedEmails
             )
-            if (allowedEmails != null) {
-                payload["allowedEmails"] = allowedEmails
-            }
             api.uploadStudyMaterial(token, payload)
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
  
+    override suspend fun uploadStudyMaterialMultipart(
+        context: Context,
+        title: String,
+        category: String,
+        classSelection: String,
+        subject: String,
+        fileSize: String,
+        fileUri: Uri,
+        allowedEmails: String?
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val token = getAuthToken()
+            if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
+            val filePart = FileUtils.createStreamingMultipartPart(context, "file", fileUri).getOrElse { err ->
+                return@withContext safeFailure(err, "Unable to attach file.")
+            }
+            try {
+                api.uploadStudyMaterialMultipart(
+                    token = token,
+                    title = title.toPlainTextBody(),
+                    category = category.toPlainTextBody(),
+                    classSelection = classSelection.toPlainTextBody(),
+                    subject = subject.toPlainTextBody(),
+                    fileSize = fileSize.toPlainTextBody(),
+                    allowedEmails = allowedEmails?.takeIf { it.isNotBlank() }?.toPlainTextBody(),
+                    file = filePart
+                )
+            } catch (e: Exception) {
+                if (!shouldFallbackMultipartToJson(e)) throw e
+                val (resolvedName, encodedBase64) = encodeUriToBase64ForFallback(context, fileUri)
+                api.uploadStudyMaterial(
+                    token = token,
+                    request = UploadStudyMaterialRequest(
+                        title = title,
+                        category = category,
+                        classSelection = classSelection,
+                        subject = subject,
+                        fileName = resolvedName,
+                        fileSize = fileSize,
+                        fileData = encodedBase64,
+                        allowedEmails = allowedEmails?.takeIf { it.isNotBlank() }
+                    )
+                )
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
+        }
+    }
+
     override suspend fun deleteResource(id: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val token = getAuthToken()
             if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
+            val uid = activeUserIdOrNull() ?: return@withContext Result.failure(Exception("Not authenticated"))
             api.deleteResource(token, id)
-            // Also delete from local db if it's cached
-            db.studyMaterialDao().deleteMaterial(id)
+            db.studyMaterialDao().deleteMaterial(uid, id)
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
  
@@ -1164,18 +1546,17 @@ class AppRepositoryImpl(
         try {
             val token = getAuthToken()
             if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
-            val payload = mutableMapOf<String, Any>(
-                "title" to title,
-                "category" to category,
-                "classSelection" to classSelection,
-                "subject" to subject,
-                "status" to status
+            val uid = activeUserIdOrNull() ?: return@withContext Result.failure(Exception("Not authenticated"))
+            val payload = UpdateLibraryResourceRequest(
+                title = title,
+                category = category,
+                classSelection = classSelection,
+                subject = subject,
+                status = status,
+                allowedEmails = allowedEmails
             )
-            if (allowedEmails != null) {
-                payload["allowedEmails"] = allowedEmails
-            }
             api.updateLibraryResource(token, id, payload)
-            val existing = db.studyMaterialDao().getMaterialById(id)
+            val existing = db.studyMaterialDao().getMaterialById(uid, id)
             if (existing != null) {
                 db.studyMaterialDao().updateMaterial(
                     existing.copy(
@@ -1190,20 +1571,21 @@ class AppRepositoryImpl(
             }
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
     override suspend fun getAdminQuizzes(): Result<List<AdminQuizInfo>> = withContext(Dispatchers.IO) {
         try {
             val token = getAuthToken()
+            val uid = activeUserIdOrGuest()
             if (token.isNotEmpty()) {
                 try {
                     val response = api.getAdminQuizzes(token)
                     if (response.quizzes.isNotEmpty()) {
                         val activeQuizzes = response.quizzes.filterNot { isQuizExpired24Hours(it.scheduledStart, it.createdAt) }
                         response.quizzes.filter { isQuizExpired24Hours(it.scheduledStart, it.createdAt) }.forEach {
-                            db.quizDao().deleteQuiz(it.id)
+                            db.quizDao().deleteQuiz(uid, it.id)
                         }
                         return@withContext Result.success(activeQuizzes)
                     }
@@ -1211,7 +1593,7 @@ class AppRepositoryImpl(
                     // Fall back to local database
                 }
             }
-            val localQuizzes = db.quizDao().getAllQuizzes()
+            val localQuizzes = db.quizDao().getAllQuizzes(uid)
             val nowTimeStr = SecurityUtils.formatIndianDate(System.currentTimeMillis())
             val adminQuizList = localQuizzes
                 .filterNot { _ ->
@@ -1232,13 +1614,13 @@ class AppRepositoryImpl(
                 }
             Result.success(adminQuizList)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
     override suspend fun createManualQuiz(quiz: ManualQuizRequest): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            // Save immediately in local database
+            val uid = activeUserIdOrNull() ?: return@withContext Result.failure(Exception("Not authenticated"))
             val quizId = "quiz_man_${System.currentTimeMillis()}"
             val questionEntities = quiz.questions.mapIndexed { idx, q ->
                 QuestionEntity(
@@ -1256,7 +1638,8 @@ class AppRepositoryImpl(
                         "D" -> 3
                         else -> 0
                     },
-                    explanation = q.explanation ?: ""
+                    explanation = q.explanation ?: "",
+                    userId = uid
                 )
             }
             val quizEntity = QuizEntity(
@@ -1265,12 +1648,12 @@ class AppRepositoryImpl(
                 description = "${quiz.quizType} for ${quiz.classSelection} (${quiz.subject})",
                 classLevel = quiz.classSelection,
                 subject = quiz.subject,
-                numQuestions = questionEntities.size
+                numQuestions = questionEntities.size,
+                userId = uid
             )
             db.quizDao().insertQuizzes(listOf(quizEntity))
             db.questionDao().insertQuestions(questionEntities)
 
-            // Asynchronously attempt sync with remote backend
             val token = getAuthToken()
             if (token.isNotEmpty()) {
                 try {
@@ -1281,17 +1664,18 @@ class AppRepositoryImpl(
             }
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
     override suspend fun generateAiQuiz(quiz: AiQuizRequest): Result<Unit> = withContext(Dispatchers.IO) {
         try {
+            val uid = activeUserIdOrNull() ?: return@withContext Result.failure(Exception("Not authenticated"))
             val quizId = "quiz_ai_${System.currentTimeMillis()}"
             val bankQuestions = com.sparkingpathshala.app.data.local.QuestionBank.getQuestions(quiz.classSelection, quiz.subject, 10)
             val finalQuestions = if (bankQuestions.isNotEmpty()) {
                 bankQuestions.mapIndexed { idx, q ->
-                    q.copy(id = "q_ai_${quizId}_$idx", quizId = quizId)
+                    q.copy(id = "q_ai_${quizId}_$idx", quizId = quizId, userId = uid)
                 }
             } else {
                 listOf(
@@ -1304,7 +1688,8 @@ class AppRepositoryImpl(
                         optionC = "Jupiter",
                         optionD = "Saturn",
                         correctAnswer = 1,
-                        explanation = "Mars appears reddish due to iron oxide on its surface."
+                        explanation = "Mars appears reddish due to iron oxide on its surface.",
+                        userId = uid
                     )
                 )
             }
@@ -1314,12 +1699,12 @@ class AppRepositoryImpl(
                 description = "${quiz.quizType} for ${quiz.classSelection} (${quiz.subject})",
                 classLevel = quiz.classSelection,
                 subject = quiz.subject,
-                numQuestions = finalQuestions.size
+                numQuestions = finalQuestions.size,
+                userId = uid
             )
             db.quizDao().insertQuizzes(listOf(quizEntity))
             db.questionDao().insertQuestions(finalQuestions)
 
-            // Attempt sync with remote backend with short timeout so local creation never hangs
             val token = getAuthToken()
             if (token.isNotEmpty()) {
                 try {
@@ -1332,14 +1717,15 @@ class AppRepositoryImpl(
             }
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
     override suspend fun deleteQuiz(quizId: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            db.quizDao().deleteQuiz(quizId)
-            db.questionDao().deleteQuestionsByQuizId(quizId)
+            val uid = activeUserIdOrNull() ?: return@withContext Result.failure(Exception("Not authenticated"))
+            db.quizDao().deleteQuiz(uid, quizId)
+            db.questionDao().deleteQuestionsByQuizId(uid, quizId)
             val token = getAuthToken()
             if (token.isNotEmpty()) {
                 try {
@@ -1350,15 +1736,16 @@ class AppRepositoryImpl(
             }
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
     override suspend fun deleteMultipleQuizzes(quizIds: List<String>): Result<Unit> = withContext(Dispatchers.IO) {
         try {
+            val uid = activeUserIdOrNull() ?: return@withContext Result.failure(Exception("Not authenticated"))
             quizIds.forEach { id ->
-                db.quizDao().deleteQuiz(id)
-                db.questionDao().deleteQuestionsByQuizId(id)
+                db.quizDao().deleteQuiz(uid, id)
+                db.questionDao().deleteQuestionsByQuizId(uid, id)
             }
             val token = getAuthToken()
             if (token.isNotEmpty()) {
@@ -1376,13 +1763,14 @@ class AppRepositoryImpl(
             }
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
     override suspend fun launchQuiz(quizId: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            db.quizDao().updateQuizResult(quizId, true, 0)
+            val uid = activeUserIdOrNull() ?: return@withContext Result.failure(Exception("Not authenticated"))
+            db.quizDao().updateQuizResult(uid, quizId, true, 0)
             val token = getAuthToken()
             if (token.isNotEmpty()) {
                 try {
@@ -1393,14 +1781,15 @@ class AppRepositoryImpl(
             }
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
     override suspend fun launchMultipleQuizzes(quizIds: List<String>): Result<Unit> = withContext(Dispatchers.IO) {
         try {
+            val uid = activeUserIdOrNull() ?: return@withContext Result.failure(Exception("Not authenticated"))
             quizIds.forEach { id ->
-                db.quizDao().updateQuizResult(id, true, 0)
+                db.quizDao().updateQuizResult(uid, id, true, 0)
             }
             val token = getAuthToken()
             if (token.isNotEmpty()) {
@@ -1412,7 +1801,7 @@ class AppRepositoryImpl(
             }
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -1423,7 +1812,7 @@ class AppRepositoryImpl(
             val response = api.getPendingStudents(token)
             Result.success(response.students)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -1434,7 +1823,7 @@ class AppRepositoryImpl(
             api.approveStudent(token, id)
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -1445,7 +1834,7 @@ class AppRepositoryImpl(
             api.rejectStudent(token, id)
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -1456,7 +1845,7 @@ class AppRepositoryImpl(
             api.deleteStudent(token, id)
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -1464,21 +1853,21 @@ class AppRepositoryImpl(
         try {
             val token = getAuthToken()
             if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
-            api.updateStudentStatus(token, id, mapOf("status" to status))
+            api.updateStudentStatus(token, id, UpdateStudentStatusRequest(status))
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
-    override suspend fun updateStudent(id: String, data: Map<String, Any>): Result<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun updateStudent(id: String, request: UpdateStudentRequest): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val token = getAuthToken()
             if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
-            api.updateStudent(token, id, data)
+            api.updateStudent(token, id, request)
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -1489,7 +1878,7 @@ class AppRepositoryImpl(
             val response = api.initializePayment(token, InitializePaymentRequest(month, amount))
             Result.success(response.txnRefId)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -1500,7 +1889,7 @@ class AppRepositoryImpl(
             api.verifyPayment(token, VerifyPaymentRequest(txnRefId, utrNumber))
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -1511,7 +1900,7 @@ class AppRepositoryImpl(
             val response = api.getStudentTransactions(token)
             Result.success(response)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -1531,30 +1920,24 @@ class AppRepositoryImpl(
             }
             Result.success(list)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
-    override suspend fun updateAdminEnquiry(id: String, data: Map<String, Any>): Result<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun updateAdminEnquiry(id: String, request: UpdateEnquiryRequest): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val token = getAuthToken()
             if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
-            val statusVal = (data["status"] as? String)?.lowercase() ?: "pending"
-            val finalStatus = when (statusVal) {
+            val finalStatus = when (request.status.lowercase()) {
                 "pending" -> "pending"
                 "contacted", "admitted" -> "contacted"
                 "ignored", "rejected" -> "ignored"
                 else -> "pending"
             }
-            val payload = mutableMapOf<String, Any>()
-            payload["status"] = finalStatus
-            if (data.containsKey("remarks")) {
-                payload["remarks"] = data["remarks"] ?: ""
-            }
-            api.updateEnquiry(token, id, payload)
+            api.updateEnquiry(token, id, UpdateEnquiryRequest(status = finalStatus, remarks = request.remarks))
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -1565,7 +1948,7 @@ class AppRepositoryImpl(
             api.deleteEnquiry(token, id)
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -1575,62 +1958,117 @@ class AppRepositoryImpl(
             .retryOnConnectionFailure(true)
             .build()
 
-        var call: okhttp3.Call? = null
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val currentCall = java.util.concurrent.atomic.AtomicReference<okhttp3.Call?>(null)
+
         val job = repositoryScope.launch {
-            try {
-                val token = getAuthToken()
-                val requestBuilder = okhttp3.Request.Builder()
-                    .url("https://api.sparkingpathshala.in/api/enquiries/stream")
-                    .header("Accept", "text/event-stream")
-                if (token.isNotBlank()) {
-                    requestBuilder.header("Authorization", token)
-                }
-                val localCall = sseClient.newCall(requestBuilder.build())
-                call = localCall
-                localCall.execute().use { response ->
-                    if (response.isSuccessful) {
-                        val source = response.body?.source()
-                        if (source != null) {
-                            while (!source.exhausted()) {
-                                val line = source.readUtf8Line()
-                                if (line != null && line.trim() == "data: reload") {
-                                    withContext(Dispatchers.Main) {
-                                        onUpdate()
+            var backoffMs = SSE_INITIAL_BACKOFF_MS
+            var lastEventId: String? = null
+
+            while (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == true && !cancelled.get()) {
+                var shouldStop = false
+                var receivedFrames = false
+                try {
+                    val token = getAuthToken()
+                    val requestBuilder = okhttp3.Request.Builder()
+                        .url("https://api.sparkingpathshala.in/api/enquiries/stream")
+                        .header("Accept", "text/event-stream")
+                        .header("Cache-Control", "no-store")
+                    if (token.isNotBlank()) {
+                        requestBuilder.header("Authorization", token)
+                    }
+                    lastEventId?.takeIf { it.isNotBlank() }?.let { eventId ->
+                        requestBuilder.header("Last-Event-ID", eventId)
+                    }
+
+                    val localCall = sseClient.newCall(requestBuilder.build())
+                    currentCall.set(localCall)
+
+                    localCall.execute().use { response ->
+                        if (response.code == 401 || response.code == 403) {
+                            shouldStop = true
+                        } else if (response.isSuccessful) {
+                            backoffMs = SSE_INITIAL_BACKOFF_MS
+                            val source = response.body.source()
+                            var pendingRetryMs: Long? = null
+                            while (!source.exhausted() && !cancelled.get()) {
+                                val rawLine = source.readUtf8Line() ?: break
+                                val line = rawLine.trimEnd()
+                                when {
+                                    line.startsWith("id:") -> {
+                                        lastEventId = line.substringAfter("id:").trim()
+                                    }
+                                    line.startsWith("retry:") -> {
+                                        line.substringAfter("retry:").trim().toLongOrNull()?.let { hint ->
+                                            pendingRetryMs = hint.coerceIn(SSE_INITIAL_BACKOFF_MS, SSE_MAX_BACKOFF_MS)
+                                        }
+                                    }
+                                    line == "data: reload" || line.trim() == "data:reload" -> {
+                                        receivedFrames = true
+                                        withContext(Dispatchers.Main) {
+                                            onUpdate()
+                                        }
                                     }
                                 }
                             }
+                            pendingRetryMs?.let { backoffMs = it }
                         }
                     }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Transient stream termination (e.g. Cloudflare ~100s idle timeout) -> reconnect with backoff
                 }
-            } catch (e: Exception) {
-                if (e !is java.io.InterruptedIOException && e !is java.net.SocketException) {
-                    e.printStackTrace()
+
+                if (shouldStop || cancelled.get()) break
+                if (receivedFrames) {
+                    backoffMs = SSE_INITIAL_BACKOFF_MS
                 }
+                kotlinx.coroutines.delay(backoffMs)
+                backoffMs = (backoffMs * 2L).coerceAtMost(SSE_MAX_BACKOFF_MS)
             }
         }
+
+        val fallbackCall = sseClient.newCall(
+            okhttp3.Request.Builder().url("https://api.sparkingpathshala.in/api/enquiries/stream").build()
+        )
         return object : okhttp3.Call {
             override fun cancel() {
-                call?.cancel()
+                cancelled.set(true)
+                currentCall.get()?.cancel()
                 job.cancel()
             }
-            override fun clone(): okhttp3.Call = call?.clone() ?: okHttpClient.newCall(okhttp3.Request.Builder().url("https://api.sparkingpathshala.in/api/enquiries/stream").build())
-            override fun enqueue(responseCallback: okhttp3.Callback) { call?.enqueue(responseCallback) }
-            override fun execute(): okhttp3.Response = call?.execute() ?: throw java.io.IOException("Call not initialized")
-            override fun isCanceled(): Boolean = call?.isCanceled() ?: job.isCancelled
-            override fun isExecuted(): Boolean = call?.isExecuted() ?: false
-            override fun request(): okhttp3.Request = call?.request() ?: okhttp3.Request.Builder().url("https://api.sparkingpathshala.in/api/enquiries/stream").build()
-            override fun timeout(): okio.Timeout = call?.timeout() ?: okio.Timeout.NONE
+            override fun clone(): okhttp3.Call = (currentCall.get() ?: fallbackCall).clone()
+            override fun enqueue(responseCallback: okhttp3.Callback) { currentCall.get()?.enqueue(responseCallback) }
+            override fun execute(): okhttp3.Response = currentCall.get()?.execute() ?: throw java.io.IOException("Call not initialized")
+            override fun isCanceled(): Boolean = cancelled.get() || (currentCall.get()?.isCanceled() == true) || job.isCancelled
+            override fun isExecuted(): Boolean = currentCall.get()?.isExecuted() ?: false
+            override fun request(): okhttp3.Request = (currentCall.get() ?: fallbackCall).request()
+            override fun timeout(): okio.Timeout = currentCall.get()?.timeout() ?: okio.Timeout.NONE
+            override fun addEventListener(eventListener: okhttp3.EventListener) {
+                (currentCall.get() ?: fallbackCall).addEventListener(eventListener)
+            }
+            override fun <T : Any> tag(type: kotlin.reflect.KClass<T>): T? = (currentCall.get() ?: fallbackCall).tag(type)
+            override fun <T> tag(type: Class<out T>): T? = (currentCall.get() ?: fallbackCall).tag(type)
+            override fun <T : Any> tag(type: kotlin.reflect.KClass<T>, computeIfAbsent: () -> T): T =
+                (currentCall.get() ?: fallbackCall).tag(type, computeIfAbsent)
+            override fun <T : Any> tag(type: Class<T>, computeIfAbsent: () -> T): T =
+                (currentCall.get() ?: fallbackCall).tag(type, computeIfAbsent)
         }
+    }
+
+    companion object {
+        internal const val SSE_INITIAL_BACKOFF_MS = 1_000L
+        internal const val SSE_MAX_BACKOFF_MS = 30_000L
+
+        internal fun computeNextSseBackoffMs(currentBackoffMs: Long): Long =
+            (currentBackoffMs.coerceAtLeast(SSE_INITIAL_BACKOFF_MS) * 2L).coerceAtMost(SSE_MAX_BACKOFF_MS)
     }
 
     // --- Homework Management Implementation ---
 
-    override fun getHomework(classLevel: String): Flow<List<HomeworkEntity>> {
-        return homeworkDao.getHomeworkByClassFlow(classLevel)
-    }
-
-    override fun getAllHomework(): Flow<List<HomeworkEntity>> {
-        return homeworkDao.getAllHomeworkFlow()
+    override fun getAllHomework(): Flow<List<HomeworkEntity>> = activeUserFlow(emptyList()) { user ->
+        homeworkDao.getAllHomeworkFlow(user.id)
     }
 
     override suspend fun uploadHomework(
@@ -1647,6 +2085,7 @@ class AppRepositoryImpl(
         maxMarks: Int
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
+            val uid = activeUserIdOrNull() ?: return@withContext Result.failure(Exception("Not authenticated"))
             val sanitizedTitle = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(title, 100)
             val sanitizedDesc = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(description, 500)
             val sanitizedSubject = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(subject, 50)
@@ -1667,7 +2106,8 @@ class AppRepositoryImpl(
                 fileType = fileType.uppercase(),
                 createdAt = System.currentTimeMillis(),
                 dueDate = dueDate,
-                maxMarks = maxMarks
+                maxMarks = maxMarks,
+                userId = uid
             )
             homeworkDao.insertSingleHomework(entity)
 
@@ -1698,7 +2138,8 @@ class AppRepositoryImpl(
                 message = "New $sanitizedSubject homework has been assigned for $sanitizedClass.",
                 category = "HOMEWORK",
                 timestamp = System.currentTimeMillis(),
-                priority = "HIGH"
+                priority = "HIGH",
+                userId = uid
             )
             notificationDao.insertNotification(notif)
 
@@ -1708,13 +2149,119 @@ class AppRepositoryImpl(
         }
     }
 
+    override suspend fun uploadHomeworkMultipart(
+        context: Context,
+        title: String,
+        description: String,
+        subject: String,
+        classLevel: String,
+        topic: String?,
+        batch: String?,
+        fileUri: Uri?,
+        fileName: String?,
+        fileType: String,
+        dueDate: String,
+        maxMarks: Int
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val uid = activeUserIdOrNull() ?: return@withContext Result.failure(Exception("Not authenticated"))
+            val sanitizedTitle = SecurityUtils.sanitizeInput(title, 100)
+            val sanitizedDesc = SecurityUtils.sanitizeInput(description, 500)
+            val sanitizedSubject = SecurityUtils.sanitizeInput(subject, 50)
+            val sanitizedClass = SecurityUtils.sanitizeInput(classLevel, 30)
+            val sanitizedTopic = topic?.let { SecurityUtils.sanitizeInput(it, 100) }
+            val sanitizedBatch = batch?.let { SecurityUtils.sanitizeInput(it, 50) }
+
+            val filePart = if (fileUri != null) {
+                FileUtils.createStreamingMultipartPart(
+                    context = context,
+                    partName = "file",
+                    uri = fileUri,
+                    fallbackFileName = fileName ?: "assignment"
+                ).getOrElse { err ->
+                    return@withContext safeFailure(err, "Unable to prepare attachment.")
+                }
+            } else {
+                null
+            }
+
+            val homeworkId = "hw_${System.currentTimeMillis()}_${(1000..9999).random()}"
+            val entity = HomeworkEntity(
+                id = homeworkId,
+                title = sanitizedTitle,
+                description = sanitizedDesc,
+                subject = sanitizedSubject,
+                classLevel = sanitizedClass,
+                topic = sanitizedTopic,
+                batch = sanitizedBatch,
+                fileUrl = fileName ?: "",
+                fileType = fileType.uppercase(),
+                createdAt = System.currentTimeMillis(),
+                dueDate = dueDate,
+                maxMarks = maxMarks,
+                userId = uid
+            )
+            homeworkDao.insertSingleHomework(entity)
+
+            val token = getAuthToken()
+            if (token.isNotEmpty()) {
+                runCatching {
+                    try {
+                        api.createHomeworkMultipart(
+                            token = token,
+                            classLevel = sanitizedClass.toPlainTextBody(),
+                            subject = sanitizedSubject.toPlainTextBody(),
+                            topic = sanitizedTopic?.toPlainTextBody(),
+                            questionText = sanitizedDesc.toPlainTextBody(),
+                            assignedDate = dueDate.ifBlank { "" }.toPlainTextBody(),
+                            file = filePart
+                        )
+                    } catch (e: Exception) {
+                        if (!shouldFallbackMultipartToJson(e)) throw e
+                        val encoded = fileUri?.let { encodeUriToBase64ForFallback(context, it, fileName) }
+                        api.createHomework(
+                            token = token,
+                            request = CreateHomeworkRequest(
+                                classLevel = sanitizedClass,
+                                subject = sanitizedSubject,
+                                topic = sanitizedTopic,
+                                questionText = sanitizedDesc,
+                                imageData = encoded?.second,
+                                imageName = encoded?.first ?: fileName?.ifBlank { null },
+                                assignedDate = dueDate
+                            )
+                        )
+                    }
+                }
+            }
+
+            notificationDao.insertNotification(
+                NotificationEntity(
+                    id = "notif_hw_${System.currentTimeMillis()}",
+                    recipientRole = "student",
+                    targetClass = sanitizedClass,
+                    title = "New Homework: $sanitizedTitle",
+                    message = "New $sanitizedSubject homework has been assigned for $sanitizedClass.",
+                    category = "HOMEWORK",
+                    timestamp = System.currentTimeMillis(),
+                    priority = "HIGH",
+                    userId = uid
+                )
+            )
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(Exception(maskErrorMessage(e, "Failed to upload homework")))
+        }
+    }
+
     override suspend fun deleteHomework(id: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
+            val uid = activeUserIdOrNull() ?: return@withContext Result.failure(Exception("Not authenticated"))
             val token = getAuthToken()
             if (token.isNotEmpty()) {
                 runCatching { api.deleteHomework(token, id) }
             }
-            homeworkDao.deleteHomework(id)
+            homeworkDao.deleteHomework(uid, id)
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(Exception(maskErrorMessage(e, "Failed to delete homework")))
@@ -1733,7 +2280,8 @@ class AppRepositoryImpl(
         maxMarks: Int
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val existing = homeworkDao.getHomeworkById(id)
+            val uid = activeUserIdOrNull() ?: return@withContext Result.failure(Exception("Not authenticated"))
+            val existing = homeworkDao.getHomeworkById(uid, id)
             if (existing != null) {
                 val updated = existing.copy(
                     title = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(title, 100),
@@ -1755,8 +2303,10 @@ class AppRepositoryImpl(
 
     override suspend fun downloadHomework(context: Context, homeworkId: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val hw = homeworkDao.getHomeworkById(homeworkId) ?: return@withContext Result.failure(Exception("Homework not found"))
-            val dir = File(context.filesDir, "homework")
+            val uid = activeUserIdOrNull() ?: return@withContext Result.failure(Exception("Not authenticated"))
+            val hw = homeworkDao.getHomeworkById(uid, homeworkId) ?: return@withContext Result.failure(Exception("Homework not found"))
+            val safeUid = SecurityUtils.sanitizeFileName(uid)
+            val dir = File(context.filesDir, "users/$safeUid/homework")
             if (!dir.exists()) dir.mkdirs()
             val ext = when (hw.fileType.uppercase()) {
                 "PDF" -> "pdf"
@@ -1766,16 +2316,14 @@ class AppRepositoryImpl(
             }
             val targetFile = File(dir, "hw_${hw.id}.$ext")
             if (hw.fileUrl.startsWith("data:")) {
-                val base64Data = hw.fileUrl.substringAfter("base64,")
-                val decoded = android.util.Base64.decode(base64Data, android.util.Base64.DEFAULT)
-                FileOutputStream(targetFile).use { it.write(decoded) }
+                FileUtils.streamBase64DataUrlToFile(hw.fileUrl, targetFile)
             } else if (hw.fileUrl.startsWith("http://") || hw.fileUrl.startsWith("https://")) {
                 val req = okhttp3.Request.Builder().url(hw.fileUrl).build()
                 okHttpClient.newCall(req).execute().use { res ->
                     if (res.isSuccessful) {
-                        res.body?.byteStream()?.use { input ->
-                            FileOutputStream(targetFile).use { output ->
-                                input.copyTo(output)
+                        res.body.source().use { src ->
+                            targetFile.sink().buffer().use { sink ->
+                                sink.writeAll(src)
                             }
                         }
                     } else {
@@ -1798,123 +2346,115 @@ class AppRepositoryImpl(
         homeworkDao.purgeOldHomework(thirtyDaysAgo)
     }
 
-    // --- Guest Telemetry Implementation ---
-
-    override suspend fun recordGuestTelemetry(
-        guestId: String,
-        deviceName: String,
-        deviceModel: String,
-        location: String,
-        ipAddress: String
-    ) = withContext(Dispatchers.IO) {
-        try {
-            val existing = guestTelemetryDao.getGuestById(guestId)
-            if (existing != null) {
-                guestTelemetryDao.updateGuest(
-                    existing.copy(
-                        deviceName = deviceName,
-                        deviceModel = deviceModel,
-                        location = location,
-                        ipAddress = ipAddress,
-                        lastActiveTimestamp = System.currentTimeMillis(),
-                        actionsCount = existing.actionsCount + 1
-                    )
-                )
-            } else {
-                val newGuest = GuestTelemetryEntity(
-                    id = "guest_tel_${System.currentTimeMillis()}",
-                    guestId = guestId,
-                    deviceName = deviceName,
-                    deviceModel = deviceModel,
-                    location = location,
-                    ipAddress = ipAddress,
-                    firstSeenTimestamp = System.currentTimeMillis(),
-                    lastActiveTimestamp = System.currentTimeMillis(),
-                    actionsCount = 1
-                )
-                guestTelemetryDao.insertGuest(newGuest)
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-    }
-
-    override fun getGuestTelemetryList(): Flow<List<GuestTelemetryEntity>> {
-        return guestTelemetryDao.getAllGuestsFlow()
-    }
-
-    override suspend fun purgeExpiredGuests(): Int = withContext(Dispatchers.IO) {
-        val sevenDaysAgo = System.currentTimeMillis() - (7L * 24 * 60 * 60 * 1000L)
-        guestTelemetryDao.purgeOldGuests(sevenDaysAgo)
-    }
-
     // --- Notification Engine Implementation ---
 
-    override fun getStudentNotifications(role: String, classLevel: String): Flow<List<NotificationEntity>> {
-        return notificationDao.getNotificationsForStudentFlow(role, classLevel)
-    }
+    override fun getStudentNotifications(role: String, classLevel: String): Flow<List<NotificationEntity>> =
+        activeUserFlow(emptyList()) { user ->
+            notificationDao.getNotificationsForStudentFlow(user.id, role, classLevel)
+        }
 
-    override fun getAdminNotifications(): Flow<List<NotificationEntity>> {
-        return notificationDao.getNotificationsForAdminFlow()
-    }
+    override fun getAdminNotifications(): Flow<List<NotificationEntity>> =
+        activeUserFlow(emptyList()) { user ->
+            notificationDao.getNotificationsForAdminFlow(user.id)
+        }
 
-    override fun getStudentUnreadCount(role: String, classLevel: String): Flow<Int> {
-        return notificationDao.getUnreadCountForStudentFlow(role, classLevel)
-    }
+    override fun getStudentUnreadCount(role: String, classLevel: String): Flow<Int> =
+        activeUserFlow(0) { user ->
+            notificationDao.getUnreadCountForStudentFlow(user.id, role, classLevel)
+        }
 
-    override fun getAdminUnreadCount(): Flow<Int> {
-        return notificationDao.getUnreadCountForAdminFlow()
-    }
+    override fun getAdminUnreadCount(): Flow<Int> =
+        activeUserFlow(0) { user ->
+            notificationDao.getUnreadCountForAdminFlow(user.id)
+        }
 
     override suspend fun markNotificationAsRead(id: String) = withContext(Dispatchers.IO) {
-        notificationDao.markAsRead(id)
+        val uid = activeUserIdOrNull() ?: return@withContext
+        val normalizedId = normalizeNotificationId(id)
+        notificationDao.markAsRead(uid, id)
+        if (normalizedId.isNotBlank() && normalizedId != id) {
+            notificationDao.markAsRead(uid, normalizedId)
+        }
+        notificationStateStore.recordRead(uid, id)
+        val token = getAuthToken()
+        if (token.isNotEmpty() && normalizedId.isNotBlank()) {
+            runCatching { api.markNotificationRead(token, normalizedId) }
+        }
+        Unit
     }
 
     override suspend fun markAllNotificationsAsRead() = withContext(Dispatchers.IO) {
-        notificationDao.markAllAsRead()
+        val uid = activeUserIdOrNull() ?: return@withContext
+        val existingIds = runCatching { notificationDao.getNotificationIdsForUser(uid) }.getOrElse { emptyList() }
+        notificationDao.markAllAsReadForUser(uid)
+        notificationStateStore.recordAllRead(uid, existingIds, System.currentTimeMillis())
+        val token = getAuthToken()
+        if (token.isNotEmpty()) {
+            runCatching { api.markAllNotificationsRead(token) }
+        }
+        Unit
     }
 
     override suspend fun deleteNotification(id: String) = withContext(Dispatchers.IO) {
-        notificationDao.deleteNotification(id)
+        val uid = activeUserIdOrNull() ?: return@withContext
+        val normalizedId = normalizeNotificationId(id)
+        notificationDao.deleteNotification(uid, id)
+        if (normalizedId.isNotBlank() && normalizedId != id) {
+            notificationDao.deleteNotification(uid, normalizedId)
+        }
+        if (normalizedId.isNotBlank() && "$normalizedId.0" != id) {
+            notificationDao.deleteNotification(uid, "$normalizedId.0")
+        }
+        notificationStateStore.recordDeleted(uid, id)
+        val token = getAuthToken()
+        if (token.isNotEmpty() && normalizedId.isNotBlank()) {
+            runCatching { api.deleteNotification(token, normalizedId) }
+        }
+        Unit
     }
 
     override suspend fun clearAllNotifications() = withContext(Dispatchers.IO) {
-        notificationDao.clearNotifications()
+        val uid = activeUserIdOrNull() ?: return@withContext
+        val existingIds = runCatching { notificationDao.getNotificationIdsForUser(uid) }.getOrElse { emptyList() }
+        notificationDao.clearNotificationsForUser(uid)
+        notificationStateStore.recordClearedAll(uid, existingIds, System.currentTimeMillis())
+        val token = getAuthToken()
+        if (token.isNotEmpty()) {
+            runCatching { api.clearAllNotifications(token) }
+        }
+        Unit
     }
 
     override suspend fun sendNotification(notification: NotificationEntity) = withContext(Dispatchers.IO) {
-        notificationDao.insertNotification(notification)
+        val uid = notification.userId.ifBlank { activeUserIdOrNull() ?: return@withContext }
+        notificationDao.insertNotification(notification.copy(userId = uid))
     }
 
     override suspend fun purgeExpiredNotifications(): Int = withContext(Dispatchers.IO) {
         val thirtyDaysAgo = System.currentTimeMillis() - (30L * 24 * 60 * 60 * 1000)
         val purgedByAge = notificationDao.purgeOldNotifications(thirtyDaysAgo)
-        val purgedByCap = notificationDao.trimNotificationHistory(100)
+        val uid = activeUserIdOrNull()
+        val purgedByCap = if (uid != null) notificationDao.trimNotificationHistory(uid, 100) else 0
         purgedByAge + purgedByCap
     }
 
-    override suspend fun loginAsGuest(
-        guestId: String,
-        deviceName: String,
-        deviceModel: String,
-        location: String,
-        ipAddress: String
-    ): Result<UserEntity> = withContext(Dispatchers.IO) {
+    override suspend fun loginAsGuest(guestId: String): Result<UserEntity> = withContext(Dispatchers.IO) {
         try {
+            val safeGuestId = guestId.ifBlank { "guest_local" }
             val guestUser = UserEntity(
-                id = guestId,
+                id = safeGuestId,
                 name = "Guest Student",
-                email = "$guestId@sparkingpathshala.in",
+                email = "$safeGuestId@sparkingpathshala.in",
                 rollNo = "SP-GUEST",
                 classLevel = "Class 10",
-                token = "guest_token_$guestId",
+                token = "guest_token_$safeGuestId",
                 role = "guest"
             )
             userDao.insertUser(guestUser)
-            recordGuestTelemetry(guestId, deviceName, deviceModel, location, ipAddress)
+            insertWelcomeNotificationForUser(guestUser.id)
             Result.success(guestUser)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -1922,10 +2462,12 @@ class AppRepositoryImpl(
         try {
             val token = getAuthToken()
             val user = userDao.getUserDirect() ?: return@withContext Result.failure(Exception("User not found"))
+            val uid = user.id
+            val cursor = if (lastHomeworkSyncUserId == uid) lastHomeworkSyncIso else null
             val items = if (user.isAdmin()) {
-                if (token.isEmpty()) emptyList() else api.getAdminHomework(token).homework
+                if (token.isEmpty()) emptyList() else api.getAdminHomework(token, page = 1, limit = 50, updatedAfter = cursor).homework
             } else {
-                if (token.isEmpty()) emptyList() else api.getStudentHomework(token).homework
+                if (token.isEmpty()) emptyList() else api.getStudentHomework(token, page = 1, limit = 50, updatedAfter = cursor).homework
             }
             val entities = items.map { item ->
                 val rawId = item.id?.toString() ?: ""
@@ -1943,49 +2485,68 @@ class AppRepositoryImpl(
                     fileUrl = item.imageName ?: "",
                     fileType = if (item.imageName?.endsWith(".pdf", ignoreCase = true) == true) "PDF" else "IMAGE",
                     dueDate = item.assignedDate ?: "",
-                    createdAt = System.currentTimeMillis()
+                    createdAt = System.currentTimeMillis(),
+                    userId = uid
                 )
             }
             if (entities.isNotEmpty()) {
                 homeworkDao.insertHomework(entities)
             }
+            lastHomeworkSyncUserId = uid
+            lastHomeworkSyncIso = java.time.Instant.now().toString()
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
     override suspend fun syncNotifications(): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val token = getAuthToken()
+            val uid = activeUserIdOrNull() ?: return@withContext Result.success(Unit)
             if (token.isEmpty()) return@withContext Result.success(Unit)
-            val res = api.getNotifications(token)
-            val entities = res.notifications.map { item ->
-                val time = try {
-                    if (!item.createdAt.isNullOrBlank()) {
-                        java.time.Instant.parse(item.createdAt).toEpochMilli()
-                    } else System.currentTimeMillis()
-                } catch (_: Exception) {
-                    System.currentTimeMillis()
+            val cursor = if (lastNotificationsSyncUserId == uid) lastNotificationsSyncIso else null
+            val res = api.getNotifications(token, page = 1, limit = 50, updatedAfter = cursor)
+            val state = notificationStateStore.snapshot(uid)
+            val localReadIds = runCatching { notificationDao.getReadNotificationIdsForUser(uid).toSet() }.getOrElse { emptySet() }
+            val entities = res.notifications.mapNotNull { item ->
+                if (item.isHidden == 1) return@mapNotNull null
+                val idStr = normalizeNotificationId(item.id)
+                if (idStr.isBlank() || idStr in state.deletedIds) return@mapNotNull null
+
+                val parsedTime = parseNotificationTimestampMillis(item.createdAt)
+                if (parsedTime != null && state.clearedBeforeMs > 0L && parsedTime <= state.clearedBeforeMs) {
+                    return@mapNotNull null
                 }
+
+                val time = parsedTime ?: System.currentTimeMillis()
+                val alreadyRead = item.isRead == 1 ||
+                    idStr in localReadIds ||
+                    idStr in state.readIds ||
+                    (parsedTime != null && state.markedAllReadBeforeMs > 0L && parsedTime <= state.markedAllReadBeforeMs)
+
                 NotificationEntity(
-                    id = item.id.toString(),
+                    id = idStr,
                     recipientRole = "student",
                     targetClass = "All",
+                    targetUserId = uid,
                     title = item.title,
                     message = item.message,
                     category = item.type.uppercase(),
-                    isRead = item.isRead == 1,
+                    isRead = alreadyRead,
                     actionRoute = item.linkTab,
-                    timestamp = time
+                    timestamp = time,
+                    userId = uid
                 )
             }
             if (entities.isNotEmpty()) {
                 notificationDao.insertNotifications(entities)
             }
+            lastNotificationsSyncUserId = uid
+            lastNotificationsSyncIso = java.time.Instant.now().toString()
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -2000,7 +2561,7 @@ class AppRepositoryImpl(
             )
             Result.success(res)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -2011,7 +2572,7 @@ class AppRepositoryImpl(
             val res = api.getQuizHistory(token)
             Result.success(res.history)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -2020,7 +2581,7 @@ class AppRepositoryImpl(
             val response = api.getAppVersion()
             Result.success(response)
         } catch (e: Exception) {
-            Result.failure(e)
+            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 }

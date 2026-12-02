@@ -37,6 +37,8 @@ import com.sparkingpathshala.app.ui.theme.*
 fun ProfileScreen(
     viewModel: DashboardViewModel,
     paddingValues: PaddingValues,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    onThemeModeChange: (ThemeMode) -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     onNavigateToLogin: () -> Unit = {},
     onNavigateToSignup: () -> Unit = {},
@@ -63,7 +65,7 @@ fun ProfileScreen(
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     if (showLegalModal) {
-        SparkingLegalModal(
+        LegalTermsDialog(
             initialTab = legalModalTab,
             onDismiss = { showLegalModal = false }
         )
@@ -97,7 +99,7 @@ fun ProfileScreen(
                     .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
-                RealisticTactileIconButton(
+                AppCircleIconButton(
                     onClick = onOpenDrawer,
                     icon = Icons.Default.Menu,
                     contentDescription = "Open Drawer"
@@ -108,7 +110,7 @@ fun ProfileScreen(
                 Surface(
                     modifier = Modifier.size(80.dp),
                     shape = CircleShape,
-                    color = FlameGold,
+                    color = BrandAccent,
                     tonalElevation = 6.dp
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -151,11 +153,11 @@ fun ProfileScreen(
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = Color.Black.copy(alpha = 0.35f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, FlameGold.copy(alpha = 0.5f))
+                    border = androidx.compose.foundation.BorderStroke(1.dp, BrandAccent.copy(alpha = 0.5f))
                 ) {
                     Text(
                         text = "॥ इतः सम्भवति ॥",
-                        color = FlameGold,
+                        color = BrandAccent,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp)
@@ -183,7 +185,7 @@ fun ProfileScreen(
                     Icon(
                         imageVector = Icons.Default.AccountCircle,
                         contentDescription = null,
-                        tint = SecondaryGold,
+                        tint = BrandAccent,
                         modifier = Modifier.size(48.dp)
                     )
                     Spacer(modifier = Modifier.height(12.dp))
@@ -191,22 +193,22 @@ fun ProfileScreen(
                         text = "Unlock Full Student Access",
                         fontWeight = FontWeight.Bold,
                         fontSize = 17.sp,
-                        color = PrimaryBlue,
+                        color = BrandPrimary,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "Sign up or log in with your student credentials to download homework, save test scores, ask doubt tickets, view live attendance and fee receipts.",
                         fontSize = 13.sp,
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         lineHeight = 18.sp
                     )
                     Spacer(modifier = Modifier.height(24.dp))
 
-                    RealisticButton(
+                    AppPrimaryButton(
                         onClick = onNavigateToSignup,
-                        containerColor = PrimaryBlue,
+                        containerColor = BrandPrimary,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
@@ -218,79 +220,44 @@ fun ProfileScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    RealisticOutlinedButton(
+                    AppOutlinedButton(
                         onClick = onNavigateToLogin,
-                        strokeColor = PrimaryBlue,
+                        strokeColor = BrandPrimary,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, tint = PrimaryBlue)
+                        Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, tint = BrandPrimary)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Log In to Existing Account", fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                        Text("Log In to Existing Account", fontWeight = FontWeight.Bold, color = BrandPrimary)
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // App Version & Legal for Guest
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "About Sparking Pathshala",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = PrimaryBlue
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    ListItem(
-                        headlineContent = { Text("App Version", fontSize = 14.sp, fontWeight = FontWeight.Medium) },
-                        supportingContent = { Text("${com.sparkingpathshala.app.BuildConfig.VERSION_NAME} (Build ${com.sparkingpathshala.app.BuildConfig.VERSION_CODE}) • Guest Access", fontSize = 12.sp) },
-                        leadingContent = { Icon(Icons.Default.Info, contentDescription = null, tint = PrimaryBlue) }
-                    )
-                    HorizontalDivider(color = Color.LightGray.copy(alpha = 0.5f))
-                    ListItem(
-                        headlineContent = { Text("Terms of Use", fontSize = 14.sp, fontWeight = FontWeight.Medium) },
-                        supportingContent = { Text("Read educational terms (sparkingpathshala.in/terms)", fontSize = 11.sp) },
-                        leadingContent = { Icon(Icons.Default.Description, contentDescription = null, tint = PrimaryBlue) },
-                        modifier = Modifier.clickable {
-                            legalModalTab = 1
-                            showLegalModal = true
-                        }
-                    )
-                    HorizontalDivider(color = Color.LightGray.copy(alpha = 0.5f))
-                    ListItem(
-                        headlineContent = { Text("Privacy Policy", fontSize = 14.sp, fontWeight = FontWeight.Medium) },
-                        supportingContent = { Text("Read our privacy terms (sparkingpathshala.in/privacy-policy)", fontSize = 11.sp) },
-                        leadingContent = { Icon(Icons.Default.PrivacyTip, contentDescription = null, tint = PrimaryBlue) },
-                        modifier = Modifier.clickable {
-                            legalModalTab = 0
-                            showLegalModal = true
-                        }
-                    )
-                    HorizontalDivider(color = Color.LightGray.copy(alpha = 0.5f))
-                    ListItem(
-                        headlineContent = { Text("Official Website", fontSize = 14.sp, fontWeight = FontWeight.Medium) },
-                        supportingContent = { Text("https://sparkingpathshala.in", fontSize = 11.sp) },
-                        leadingContent = { Icon(Icons.Default.Language, contentDescription = null, tint = PrimaryBlue) },
-                        modifier = Modifier.clickable {
-                            try {
-                                uriHandler.openUri("https://sparkingpathshala.in")
-                            } catch (e: Exception) {
-                                e.printStackTrace()
-                            }
-                        }
-                    )
+            AppearanceSettingsCard(
+                themeMode = themeMode,
+                onThemeModeChange = onThemeModeChange
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            AboutAndLegalCard(
+                title = "About Sparking Pathshala",
+                versionSuffix = "Guest Access",
+                onOpenLegalTab = { tab ->
+                    legalModalTab = tab
+                    showLegalModal = true
+                },
+                onOpenWebsite = {
+                    try {
+                        uriHandler.openUri("https://sparkingpathshala.in")
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "Unable to open browser.", Toast.LENGTH_SHORT).show()
+                    }
                 }
-            }
+            )
         } else {
             // Official Student ID Card
             Card(
@@ -315,14 +282,14 @@ fun ProfileScreen(
                         )
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = FlameGold.copy(alpha = 0.2f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, FlameGold)
+                            color = BrandAccent.copy(alpha = 0.2f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, BrandAccent)
                         ) {
                             Text(
                                 text = "ACTIVE SCHOLAR",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Black,
-                                color = Color(0xFF92400E),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
@@ -331,9 +298,9 @@ fun ProfileScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     ProfileInfoRow(label = "Institute", value = "Sparking Pathshala (Er. S. Mallik)", icon = Icons.Default.School)
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Color.LightGray.copy(alpha = 0.3f))
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     ProfileInfoRow(label = "Registered Email", value = user?.email ?: "N/A", icon = Icons.Default.Email)
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Color.LightGray.copy(alpha = 0.3f))
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     if (user.isAdmin()) {
                         ProfileInfoRow(label = "Authorization Role", value = "Administrator & Faculty", icon = Icons.Default.Security)
                     } else {
@@ -361,9 +328,9 @@ fun ProfileScreen(
                         modifier = Modifier.padding(12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("Batch Rank", fontSize = 11.sp, color = Color.Gray, fontWeight = FontWeight.SemiBold)
+                        Text("Batch Rank", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                         Text("#3", fontSize = 18.sp, fontWeight = FontWeight.Black, color = BrandRuby)
-                        Text("Top 5%", fontSize = 10.sp, color = FlameGold, fontWeight = FontWeight.Bold)
+                        Text("Top 5%", fontSize = 10.sp, color = BrandAccent, fontWeight = FontWeight.Bold)
                     }
                 }
                 Card(
@@ -376,9 +343,9 @@ fun ProfileScreen(
                         modifier = Modifier.padding(12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("Study Streak", fontSize = 11.sp, color = Color.Gray, fontWeight = FontWeight.SemiBold)
-                        Text("350 XP", fontSize = 16.sp, fontWeight = FontWeight.Black, color = FlameGold)
-                        Text("Level 4 Master", fontSize = 10.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
+                        Text("Study Streak", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                        Text("350 XP", fontSize = 16.sp, fontWeight = FontWeight.Black, color = BrandAccent)
+                        Text("Level 4 Master", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
                     }
                 }
                 Card(
@@ -391,12 +358,19 @@ fun ProfileScreen(
                         modifier = Modifier.padding(12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("Attendance", fontSize = 11.sp, color = Color.Gray, fontWeight = FontWeight.SemiBold)
+                        Text("Attendance", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                         Text("96%", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color(0xFF059669))
-                        Text("Consistent", fontSize = 10.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
+                        Text("Consistent", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            AppearanceSettingsCard(
+                themeMode = themeMode,
+                onThemeModeChange = onThemeModeChange
+            )
 
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -408,9 +382,9 @@ fun ProfileScreen(
                     val c2 = context.externalCacheDir?.let { getDirectorySize(it) } ?: 0L
                     val total = c1 + c2
                     if (total > 1024 * 1024) {
-                        String.format("%.1f MB cached", total / (1024.0 * 1024.0))
+                        String.format(java.util.Locale.US, "%.1f MB cached", total / (1024.0 * 1024.0))
                     } else if (total > 0) {
-                        String.format("%d KB cached", total / 1024)
+                        String.format(java.util.Locale.US, "%d KB cached", total / 1024)
                     } else {
                         "0 KB cached"
                     }
@@ -443,9 +417,9 @@ fun ProfileScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Cached DPPs & Solutions", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            Text(if (cacheCleared) "0 KB cached" else cacheSizeText, fontSize = 11.sp, color = Color.Gray)
+                            Text(if (cacheCleared) "0 KB cached" else cacheSizeText, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        RealisticOutlinedButton(
+                        AppOutlinedButton(
                             onClick = {
                                 try {
                                     context.cacheDir?.deleteRecursively()
@@ -460,7 +434,7 @@ fun ProfileScreen(
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
                         ) {
                             Text(
-                                text = if (cacheCleared) "Cleared ✓" else "Clear Cache",
+                                text = if (cacheCleared) "Cleared" else "Clear Cache",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = BrandRuby,
@@ -487,7 +461,7 @@ fun ProfileScreen(
                         text = "Change Account Password",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = PrimaryBlue
+                        color = BrandPrimary
                     )
                     Spacer(modifier = Modifier.height(16.dp))
 
@@ -495,7 +469,7 @@ fun ProfileScreen(
                         value = currentPassword,
                         onValueChange = { currentPassword = it },
                         label = { Text("Current Password") },
-                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = PrimaryBlue) },
+                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = BrandPrimary) },
                         trailingIcon = {
                             IconButton(onClick = { currentPasswordVisible = !currentPasswordVisible }) {
                                 Icon(
@@ -516,7 +490,7 @@ fun ProfileScreen(
                         value = newPassword,
                         onValueChange = { newPassword = it },
                         label = { Text("New Password") },
-                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = PrimaryBlue) },
+                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = BrandPrimary) },
                         trailingIcon = {
                             IconButton(onClick = { newPasswordVisible = !newPasswordVisible }) {
                                 Icon(
@@ -535,125 +509,175 @@ fun ProfileScreen(
 
                     if (isUpdatingPassword) {
                         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = SecondaryGold)
+                            CircularProgressIndicator(color = BrandAccent)
                         }
                     } else {
-                    RealisticButton(
-                        onClick = {
-                            if (currentPassword.isBlank() || newPassword.isBlank()) {
-                                Toast.makeText(context, "Password fields cannot be empty", Toast.LENGTH_SHORT).show()
-                                return@RealisticButton
-                            }
-                            if (newPassword.length < 8) {
-                                Toast.makeText(context, "New password must be at least 8 characters long", Toast.LENGTH_SHORT).show()
-                                return@RealisticButton
-                            }
-                            isUpdatingPassword = true
-                            viewModel.updatePassword(currentPassword, newPassword) { result ->
-                                isUpdatingPassword = false
-                                result.onSuccess {
-                                    Toast.makeText(
-                                        context,
-                                        "Password updated successfully! Please log in again to secure your account.",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                    currentPassword = ""
-                                    newPassword = ""
-                                    onPasswordChangedAndRequireLogin()
-                                }.onFailure { error ->
-                                    Toast.makeText(context, error.localizedMessage ?: "Password change failed.", Toast.LENGTH_LONG).show()
+                        AppPrimaryButton(
+                            onClick = {
+                                if (currentPassword.isBlank() || newPassword.isBlank()) {
+                                    Toast.makeText(context, "Password fields cannot be empty", Toast.LENGTH_SHORT).show()
+                                    return@AppPrimaryButton
                                 }
-                            }
-                        },
-                        containerColor = PrimaryBlue,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        Text("Update Password", color = Color.White, fontWeight = FontWeight.Bold)
+                                if (newPassword.length < 8) {
+                                    Toast.makeText(context, "New password must be at least 8 characters long", Toast.LENGTH_SHORT).show()
+                                    return@AppPrimaryButton
+                                }
+                                isUpdatingPassword = true
+                                viewModel.updatePassword(currentPassword, newPassword) { result ->
+                                    isUpdatingPassword = false
+                                    result.onSuccess {
+                                        Toast.makeText(
+                                            context,
+                                            "Password updated successfully! Please log in again to secure your account.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                        currentPassword = ""
+                                        newPassword = ""
+                                        onPasswordChangedAndRequireLogin()
+                                    }.onFailure { error ->
+                                        Toast.makeText(context, error.localizedMessage ?: "Password change failed.", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            },
+                            containerColor = BrandPrimary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                        ) {
+                            Text("Update Password", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            AboutAndLegalCard(
+                title = "Account Actions & Legal",
+                versionSuffix = "Student",
+                onOpenLegalTab = { tab ->
+                    legalModalTab = tab
+                    showLegalModal = true
+                },
+                onOpenWebsite = {
+                    try {
+                        uriHandler.openUri("https://sparkingpathshala.in")
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "Unable to open browser.", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onRequestDeleteAccount = { showDeleteDialog = true }
+            )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(32.dp))
+    }
+}
 
-            // Danger & Legal Settings Card
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+@Composable
+private fun AppearanceSettingsCard(
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Appearance",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Account Actions & Legal",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = PrimaryBlue
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    ListItem(
-                        headlineContent = { Text("App Version", fontSize = 14.sp, fontWeight = FontWeight.Medium) },
-                        supportingContent = { Text("${com.sparkingpathshala.app.BuildConfig.VERSION_NAME} (Build ${com.sparkingpathshala.app.BuildConfig.VERSION_CODE}) • Production Ready", fontSize = 12.sp) },
-                        leadingContent = { Icon(Icons.Default.Info, contentDescription = null, tint = PrimaryBlue) }
-                    )
-                    
-                    HorizontalDivider(color = Color.LightGray.copy(alpha = 0.5f))
-
-                    ListItem(
-                        headlineContent = { Text("Terms of Use", fontSize = 14.sp, fontWeight = FontWeight.Medium) },
-                        supportingContent = { Text("Read educational terms (sparkingpathshala.in/terms)", fontSize = 11.sp) },
-                        leadingContent = { Icon(Icons.Default.Description, contentDescription = null, tint = PrimaryBlue) },
-                        modifier = Modifier.clickable {
-                            legalModalTab = 1
-                            showLegalModal = true
-                        }
-                    )
-
-                    HorizontalDivider(color = Color.LightGray.copy(alpha = 0.5f))
-
-                    ListItem(
-                        headlineContent = { Text("Privacy Policy", fontSize = 14.sp, fontWeight = FontWeight.Medium) },
-                        supportingContent = { Text("Read our privacy terms (sparkingpathshala.in/privacy-policy)", fontSize = 11.sp) },
-                        leadingContent = { Icon(Icons.Default.PrivacyTip, contentDescription = null, tint = PrimaryBlue) },
-                        modifier = Modifier.clickable {
-                            legalModalTab = 0
-                            showLegalModal = true
-                        }
-                    )
-                    
-                    HorizontalDivider(color = Color.LightGray.copy(alpha = 0.5f))
-
-                    ListItem(
-                        headlineContent = { Text("Official Website", fontSize = 14.sp, fontWeight = FontWeight.Medium) },
-                        supportingContent = { Text("https://sparkingpathshala.in", fontSize = 11.sp) },
-                        leadingContent = { Icon(Icons.Default.Language, contentDescription = null, tint = PrimaryBlue) },
-                        modifier = Modifier.clickable {
-                            try {
-                                uriHandler.openUri("https://sparkingpathshala.in")
-                            } catch (e: Exception) {
-                                e.printStackTrace()
-                            }
-                        }
-                    )
-
-                    HorizontalDivider(color = Color.LightGray.copy(alpha = 0.5f))
-
-                    ListItem(
-                        headlineContent = { Text("Delete Account", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.Red) },
-                        supportingContent = { Text("Permanently delete data & account", fontSize = 11.sp, color = Color.Red.copy(alpha = 0.7f)) },
-                        leadingContent = { Icon(Icons.Default.DeleteForever, contentDescription = null, tint = Color.Red) },
-                        modifier = Modifier.clickable { showDeleteDialog = true }
+                ThemeMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = themeMode == mode,
+                        onClick = { onThemeModeChange(mode) },
+                        label = { Text(mode.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
         }
+    }
+}
 
-        Spacer(modifier = Modifier.height(32.dp))
+@Composable
+private fun AboutAndLegalCard(
+    title: String,
+    versionSuffix: String,
+    onOpenLegalTab: (Int) -> Unit,
+    onOpenWebsite: () -> Unit,
+    onRequestDeleteAccount: (() -> Unit)? = null
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            ListItem(
+                headlineContent = { Text("App Version", fontSize = 14.sp, fontWeight = FontWeight.Medium) },
+                supportingContent = {
+                    Text(
+                        "${com.sparkingpathshala.app.BuildConfig.VERSION_NAME} (Build ${com.sparkingpathshala.app.BuildConfig.VERSION_CODE}) • $versionSuffix",
+                        fontSize = 12.sp
+                    )
+                },
+                leadingContent = { Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            ListItem(
+                headlineContent = { Text("Terms of Use", fontSize = 14.sp, fontWeight = FontWeight.Medium) },
+                supportingContent = { Text("Read educational terms (sparkingpathshala.in/terms)", fontSize = 11.sp) },
+                leadingContent = { Icon(Icons.Default.Description, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                modifier = Modifier.clickable { onOpenLegalTab(1) }
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            ListItem(
+                headlineContent = { Text("Privacy Policy", fontSize = 14.sp, fontWeight = FontWeight.Medium) },
+                supportingContent = { Text("Read our privacy terms (sparkingpathshala.in/privacy-policy)", fontSize = 11.sp) },
+                leadingContent = { Icon(Icons.Default.PrivacyTip, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                modifier = Modifier.clickable { onOpenLegalTab(0) }
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            ListItem(
+                headlineContent = { Text("Official Website", fontSize = 14.sp, fontWeight = FontWeight.Medium) },
+                supportingContent = { Text("https://sparkingpathshala.in", fontSize = 11.sp) },
+                leadingContent = { Icon(Icons.Default.Language, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                modifier = Modifier.clickable(onClick = onOpenWebsite)
+            )
+            if (onRequestDeleteAccount != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ListItem(
+                    headlineContent = { Text("Delete Account", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.error) },
+                    supportingContent = { Text("Permanently delete data & account", fontSize = 11.sp, color = MaterialTheme.colorScheme.error.copy(alpha = 0.7f)) },
+                    leadingContent = { Icon(Icons.Default.DeleteForever, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                    modifier = Modifier.clickable(onClick = onRequestDeleteAccount)
+                )
+            }
+        }
     }
 }
 
@@ -670,7 +694,7 @@ fun ProfileInfoRow(
         Icon(imageVector = icon, contentDescription = null, tint = BrandRuby, modifier = Modifier.size(20.dp))
         Spacer(modifier = Modifier.width(12.dp))
         Column {
-            Text(text = label, fontSize = 11.sp, color = Color.Gray)
+            Text(text = label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(text = value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
         }
     }

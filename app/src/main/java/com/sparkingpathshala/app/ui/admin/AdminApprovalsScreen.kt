@@ -22,8 +22,8 @@ import androidx.compose.ui.unit.sp
 import com.sparkingpathshala.app.data.remote.PendingStudentInfo
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
 import com.sparkingpathshala.app.ui.common.EmptyStateView
-import com.sparkingpathshala.app.ui.theme.PrimaryBlue
-import com.sparkingpathshala.app.ui.theme.SecondaryGold
+import com.sparkingpathshala.app.ui.theme.BrandAccent
+import com.sparkingpathshala.app.ui.theme.BrandPrimary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,7 +65,7 @@ fun AdminApprovalsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = PrimaryBlue,
+                    containerColor = BrandPrimary,
                     titleContentColor = Color.White,
                     navigationIconContentColor = Color.White
                 )
@@ -81,7 +81,7 @@ fun AdminApprovalsScreen(
             if (isLoading) {
                 CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center),
-                    color = PrimaryBlue
+                    color = BrandPrimary
                 )
             } else {
                 LazyColumn(
@@ -95,7 +95,7 @@ fun AdminApprovalsScreen(
                             text = "Pending Student Approvals",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = SecondaryGold
+                            color = BrandAccent
                         )
                     }
 
@@ -155,7 +155,7 @@ fun AdminApprovalsScreen(
                             text = "Rejected Student Approvals",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = SecondaryGold
+                            color = BrandAccent
                         )
                     }
 
@@ -237,9 +237,9 @@ fun ApprovalRowItem(
     onDelete: () -> Unit
 ) {
     val borderColor = when (student.status) {
-        "pending_approval" -> SecondaryGold.copy(alpha = 0.8f)
+        "pending_approval" -> BrandAccent.copy(alpha = 0.8f)
         "rejected" -> MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
-        else -> PrimaryBlue.copy(alpha = 0.1f)
+        else -> BrandPrimary.copy(alpha = 0.1f)
     }
 
     Card(
@@ -311,7 +311,7 @@ fun ApprovalRowItem(
                         Text(
                             text = mobile,
                             fontSize = 12.sp,
-                            color = SecondaryGold,
+                            color = BrandAccent,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -328,7 +328,7 @@ fun ApprovalRowItem(
                     Text(
                         text = student.classSelection,
                         fontSize = 12.sp,
-                        color = PrimaryBlue,
+                        color = BrandPrimary,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -342,11 +342,10 @@ fun ApprovalRowItem(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // APPROVE (Yellow pill button with dark text)
                 Button(
                     onClick = onApprove,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = SecondaryGold,
+                        containerColor = BrandAccent,
                         contentColor = Color.Black
                     ),
                     shape = androidx.compose.foundation.shape.CircleShape,
@@ -356,14 +355,13 @@ fun ApprovalRowItem(
                     Text("APPROVE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
 
-                // REJECT (Outline button with yellow text)
                 if (onReject != null) {
                     OutlinedButton(
                         onClick = onReject,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, SecondaryGold.copy(alpha = 0.8f)),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, BrandAccent.copy(alpha = 0.8f)),
                         shape = androidx.compose.foundation.shape.CircleShape,
                         modifier = Modifier.weight(1.0f),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SecondaryGold),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandAccent),
                         contentPadding = PaddingValues(vertical = 8.dp)
                     ) {
                         Text("REJECT", fontSize = 11.sp, fontWeight = FontWeight.Bold)

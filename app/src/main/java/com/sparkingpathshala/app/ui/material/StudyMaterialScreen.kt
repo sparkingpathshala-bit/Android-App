@@ -28,12 +28,12 @@ import com.sparkingpathshala.app.data.local.StudyMaterialEntity
 import com.sparkingpathshala.app.data.local.isAdmin
 import com.sparkingpathshala.app.data.local.isGuest
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
-import com.sparkingpathshala.app.ui.theme.PrimaryBlue
-import com.sparkingpathshala.app.ui.theme.SecondaryGold
+import com.sparkingpathshala.app.ui.theme.AppCircleIconButton
+import com.sparkingpathshala.app.ui.theme.AppOutlinedButton
+import com.sparkingpathshala.app.ui.theme.AppPrimaryButton
+import com.sparkingpathshala.app.ui.theme.BrandAccent
 import com.sparkingpathshala.app.ui.theme.BrandGradient
-import com.sparkingpathshala.app.ui.theme.RealisticButton
-import com.sparkingpathshala.app.ui.theme.RealisticOutlinedButton
-import com.sparkingpathshala.app.ui.theme.RealisticTactileIconButton
+import com.sparkingpathshala.app.ui.theme.BrandPrimary
 import com.sparkingpathshala.app.ui.theme.SparkingIconBox
 import com.sparkingpathshala.app.ui.common.EmptyStateView
 import java.io.File
@@ -145,7 +145,7 @@ fun StudyMaterialScreen(
                     Row(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RealisticTactileIconButton(
+                        AppCircleIconButton(
                             icon = Icons.Default.Menu,
                             contentDescription = "Menu",
                             onClick = onOpenDrawer
@@ -162,7 +162,7 @@ fun StudyMaterialScreen(
                     if (isAdmin) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = SecondaryGold
+                            color = BrandAccent
                         ) {
                             Text(
                                 text = "ADMIN",
@@ -203,7 +203,7 @@ fun StudyMaterialScreen(
                     unfocusedContainerColor = MaterialTheme.colorScheme.surface,
                     focusedPlaceholderColor = Color.Gray,
                     unfocusedPlaceholderColor = Color.Gray,
-                    focusedBorderColor = SecondaryGold,
+                    focusedBorderColor = BrandAccent,
                     unfocusedBorderColor = Color.LightGray.copy(alpha = 0.5f)
                 )
             )
@@ -232,7 +232,7 @@ fun StudyMaterialScreen(
                                 imageVector = if (filterDownloadedOnly) Icons.Default.CheckCircle else Icons.Default.CloudDownload,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
-                                tint = if (filterDownloadedOnly) Color.White else PrimaryBlue
+                                tint = if (filterDownloadedOnly) Color.White else BrandPrimary
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
@@ -252,7 +252,7 @@ fun StudyMaterialScreen(
                             onClick = { selectedCategory = catId },
                             label = { Text(name, fontSize = 12.sp, fontWeight = FontWeight.Medium) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = PrimaryBlue,
+                                selectedContainerColor = BrandPrimary,
                                 selectedLabelColor = Color.White,
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
                                 labelColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -458,7 +458,7 @@ fun StudyMaterialScreen(
                             OutlinedButton(
                                 onClick = { currentPage = currentPage + 1 },
                                 shape = RoundedCornerShape(20.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue)
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandPrimary)
                             ) {
                                 Text("Load More (${filteredAndSortedMaterials.size - paginatedMaterials.size} remaining)", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
@@ -477,7 +477,7 @@ fun StudyMaterialScreen(
             AlertDialog(
                 onDismissRequest = { showGuestGateDialog = false },
                 icon = {
-                    Icon(Icons.Default.Lock, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(36.dp))
+                    Icon(Icons.Default.Lock, contentDescription = null, tint = BrandPrimary, modifier = Modifier.size(36.dp))
                 },
                 title = {
                     Text("Student Account Required", fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -490,24 +490,24 @@ fun StudyMaterialScreen(
                     )
                 },
                 confirmButton = {
-                    RealisticButton(
+                    AppPrimaryButton(
                         text = "Sign Up",
                         onClick = {
                             showGuestGateDialog = false
                             onNavigateToSignup()
                         },
-                        gradientColors = listOf(PrimaryBlue, Color(0xFF1565C0)),
+                        gradientColors = listOf(BrandPrimary, Color(0xFF1565C0)),
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
                 },
                 dismissButton = {
-                    RealisticOutlinedButton(
+                    AppOutlinedButton(
                         text = "Log In",
                         onClick = {
                             showGuestGateDialog = false
                             onNavigateToLogin()
                         },
-                        borderColor = PrimaryBlue,
+                        borderColor = BrandPrimary,
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
                 }
@@ -518,7 +518,7 @@ fun StudyMaterialScreen(
         if (user.isAdmin()) {
             FloatingActionButton(
                 onClick = onNavigateToUpload,
-                containerColor = SecondaryGold,
+                containerColor = BrandAccent,
                 contentColor = Color.White,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -666,7 +666,7 @@ fun MaterialCardItem(
                             Icon(Icons.Default.DeleteOutline, contentDescription = "Delete File", tint = MaterialTheme.colorScheme.error)
                         }
                         Spacer(modifier = Modifier.width(4.dp))
-                        RealisticButton(
+                        AppPrimaryButton(
                             onClick = onView,
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.height(36.dp),
@@ -678,9 +678,9 @@ fun MaterialCardItem(
                         }
                     } else {
                         if (isDownloading) {
-                            CircularProgressIndicator(modifier = Modifier.size(28.dp), color = PrimaryBlue)
+                            CircularProgressIndicator(modifier = Modifier.size(28.dp), color = BrandPrimary)
                         } else {
-                            RealisticButton(
+                            AppPrimaryButton(
                                 onClick = onDownload,
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.height(36.dp),

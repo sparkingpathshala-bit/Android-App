@@ -1,5 +1,4 @@
 package com.sparkingpathshala.app.ui.dashboard.components
-import androidx.core.content.edit
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,7 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.sparkingpathshala.app.ui.theme.PrimaryBlue
+import com.sparkingpathshala.app.ui.theme.BrandPrimary
 
 @Composable
 fun FacultyNoticeBanner(
@@ -112,7 +111,7 @@ fun FacultyNoticeEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Publish / Edit Notice", fontWeight = FontWeight.Bold, color = PrimaryBlue) },
+        title = { Text("Publish / Edit Notice", fontWeight = FontWeight.Bold, color = BrandPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -141,7 +140,7 @@ fun FacultyNoticeEditDialog(
         confirmButton = {
             Button(
                 onClick = { onPublish(editTitle, editBody, editNote) },
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)
             ) {
                 Text("Publish", color = Color.White)
             }

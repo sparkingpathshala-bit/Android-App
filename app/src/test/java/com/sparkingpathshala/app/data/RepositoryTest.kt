@@ -1,4 +1,4 @@
-package com.sparkingpathshala.app
+package com.sparkingpathshala.app.data
 
 import com.sparkingpathshala.app.data.local.*
 import com.sparkingpathshala.app.data.remote.*
@@ -18,7 +18,10 @@ import org.junit.Test
 import org.junit.Before
 import org.junit.After
 import okhttp3.OkHttpClient
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
@@ -57,48 +60,63 @@ class RepositoryTest {
 
     class FakeStudyMaterialDao : StudyMaterialDao {
         val materials = mutableListOf<StudyMaterialEntity>()
-        override fun getAllMaterialsFlow(): Flow<List<StudyMaterialEntity>> = flowOf(materials.toList())
-        override fun getMaterialsByClassFlow(classLevel: String): Flow<List<StudyMaterialEntity>> = 
-            flowOf(materials.filter { it.classLevel == classLevel || it.classLevel == "All" })
-        override suspend fun getMaterialById(id: String): StudyMaterialEntity? = materials.find { it.id == id }
-        override suspend fun getAllDownloadedMaterials(): List<StudyMaterialEntity> = materials.filter { it.isDownloaded }
+        override fun getAllMaterialsFlow(userId: String): Flow<List<StudyMaterialEntity>> =
+            flowOf(materials.filter { it.userId == userId })
+        override fun getMaterialsByClassFlow(userId: String, classLevel: String): Flow<List<StudyMaterialEntity>> =
+            flowOf(materials.filter { it.userId == userId && (it.classLevel == classLevel || it.classLevel == "All") })
+        override suspend fun getMaterialById(userId: String, id: String): StudyMaterialEntity? =
+            materials.find { it.userId == userId && it.id == id }
+        override suspend fun getAllDownloadedMaterials(userId: String): List<StudyMaterialEntity> =
+            materials.filter { it.userId == userId && it.isDownloaded }
         override suspend fun insertMaterials(materials: List<StudyMaterialEntity>) {
             materials.forEach { item ->
-                this.materials.removeAll { it.id == item.id }
+                this.materials.removeAll { it.userId == item.userId && it.id == item.id }
                 this.materials.add(item)
             }
         }
         override suspend fun updateMaterial(material: StudyMaterialEntity) {
-            val idx = materials.indexOfFirst { it.id == material.id }
+            val idx = materials.indexOfFirst { it.userId == material.userId && it.id == material.id }
             if (idx != -1) materials[idx] = material
         }
+        override suspend fun clearMaterialsForUser(userId: String) { materials.removeAll { it.userId == userId } }
         override suspend fun clearMaterials() { materials.clear() }
+        override suspend fun clearNonDownloadedMaterialsForUser(userId: String) {
+            materials.removeAll { it.userId == userId && !it.isDownloaded }
+        }
         override suspend fun clearNonDownloadedMaterials() { materials.removeAll { !it.isDownloaded } }
-        override suspend fun deleteMaterial(id: String) { materials.removeAll { it.id == id } }
+        override suspend fun deleteMaterial(userId: String, id: String) {
+            materials.removeAll { it.userId == userId && it.id == id }
+        }
     }
 
     class FakeHomeworkDao : HomeworkDao {
         val items = mutableListOf<HomeworkEntity>()
-        override fun getAllHomeworkFlow(): Flow<List<HomeworkEntity>> = flowOf(items.toList())
-        override fun getHomeworkByClassFlow(classLevel: String): Flow<List<HomeworkEntity>> =
-            flowOf(items.filter { it.classLevel == classLevel || it.classLevel == "All" })
-        override suspend fun getHomeworkById(id: String): HomeworkEntity? = items.find { it.id == id }
+        override fun getAllHomeworkFlow(userId: String): Flow<List<HomeworkEntity>> =
+            flowOf(items.filter { it.userId == userId })
+        override suspend fun getHomeworkById(userId: String, id: String): HomeworkEntity? =
+            items.find { it.userId == userId && it.id == id }
         override suspend fun insertHomework(items: List<HomeworkEntity>) {
             items.forEach { item ->
-                this.items.removeAll { it.id == item.id }
+                this.items.removeAll { it.userId == item.userId && it.id == item.id }
                 this.items.add(item)
             }
         }
         override suspend fun insertSingleHomework(item: HomeworkEntity) {
-            items.removeAll { it.id == item.id }
+            items.removeAll { it.userId == item.userId && it.id == item.id }
             items.add(item)
         }
         override suspend fun updateHomework(item: HomeworkEntity) {
-            val idx = items.indexOfFirst { it.id == item.id }
+            val idx = items.indexOfFirst { it.userId == item.userId && it.id == item.id }
             if (idx != -1) items[idx] = item
         }
-        override suspend fun deleteHomework(id: String) { items.removeAll { it.id == id } }
+        override suspend fun deleteHomework(userId: String, id: String) {
+            items.removeAll { it.userId == userId && it.id == id }
+        }
+        override suspend fun clearHomeworkForUser(userId: String) { items.removeAll { it.userId == userId } }
         override suspend fun clearHomework() { items.clear() }
+        override suspend fun clearNonDownloadedHomeworkForUser(userId: String) {
+            items.removeAll { it.userId == userId && !it.isDownloaded }
+        }
         override suspend fun clearNonDownloadedHomework() { items.removeAll { !it.isDownloaded } }
         override suspend fun purgeOldHomework(cutoffTimestamp: Long): Int {
             val countBefore = items.size
@@ -109,102 +127,107 @@ class RepositoryTest {
 
     class FakeAttendanceDao : AttendanceDao {
         val list = mutableListOf<AttendanceEntity>()
-        override fun getAttendanceFlow(): Flow<List<AttendanceEntity>> = flowOf(list.toList())
+        override fun getAttendanceFlow(userId: String): Flow<List<AttendanceEntity>> =
+            flowOf(list.filter { it.userId == userId })
         override suspend fun insertAttendance(attendance: List<AttendanceEntity>) {
             attendance.forEach { item ->
-                list.removeAll { it.date == item.date }
+                list.removeAll { it.userId == item.userId && it.date == item.date }
                 list.add(item)
             }
         }
+        override suspend fun clearAttendanceForUser(userId: String) { list.removeAll { it.userId == userId } }
         override suspend fun clearAttendance() { list.clear() }
     }
 
     class FakeQuestionDao : QuestionDao {
         val questions = mutableListOf<QuestionEntity>()
-        override fun getQuestionsFlow(quizId: String): Flow<List<QuestionEntity>> = flowOf(questions.filter { it.quizId == quizId })
+        override fun getQuestionsFlow(userId: String, quizId: String): Flow<List<QuestionEntity>> =
+            flowOf(questions.filter { it.userId == userId && it.quizId == quizId })
         override suspend fun insertQuestions(questions: List<QuestionEntity>) {
             questions.forEach { q ->
-                this.questions.removeAll { it.id == q.id }
+                this.questions.removeAll { it.userId == q.userId && it.id == q.id }
                 this.questions.add(q)
             }
         }
-        override suspend fun deleteQuestionsByQuizId(quizId: String) {
-            questions.removeAll { it.quizId == quizId }
+        override suspend fun deleteQuestionsByQuizId(userId: String, quizId: String) {
+            questions.removeAll { it.userId == userId && it.quizId == quizId }
         }
-        override suspend fun getQuestionsByIds(ids: List<String>): List<QuestionEntity> {
-            return questions.filter { it.id in ids }
+        override suspend fun getQuestionsByIds(userId: String, ids: List<String>): List<QuestionEntity> {
+            return questions.filter { it.userId == userId && it.id in ids }
         }
+        override suspend fun clearQuestionsForUser(userId: String) { questions.removeAll { it.userId == userId } }
         override suspend fun clearQuestions() { questions.clear() }
     }
 
     class FakeQuizDao : QuizDao {
         val quizzes = mutableListOf<QuizEntity>()
-        override fun getQuizzesFlow(): Flow<List<QuizEntity>> = flowOf(quizzes.toList())
-        override suspend fun getAllQuizzes(): List<QuizEntity> = quizzes.toList()
+        override fun getQuizzesFlow(userId: String): Flow<List<QuizEntity>> =
+            flowOf(quizzes.filter { it.userId == userId })
+        override suspend fun getAllQuizzes(userId: String): List<QuizEntity> =
+            quizzes.filter { it.userId == userId }
         override suspend fun insertQuizzes(quizzes: List<QuizEntity>) {
             quizzes.forEach { q ->
-                this.quizzes.removeAll { it.id == q.id }
+                this.quizzes.removeAll { it.userId == q.userId && it.id == q.id }
                 this.quizzes.add(q)
             }
         }
-        override suspend fun updateQuizResult(quizId: String, attempted: Boolean, score: Int) {
-            val idx = quizzes.indexOfFirst { it.id == quizId }
+        override suspend fun updateQuizResult(userId: String, quizId: String, attempted: Boolean, score: Int) {
+            val idx = quizzes.indexOfFirst { it.userId == userId && it.id == quizId }
             if (idx != -1) {
                 quizzes[idx] = quizzes[idx].copy(attempted = attempted, score = score)
             }
         }
-        override suspend fun deleteQuiz(id: String) { quizzes.removeAll { it.id == id } }
+        override suspend fun deleteQuiz(userId: String, id: String) {
+            quizzes.removeAll { it.userId == userId && it.id == id }
+        }
+        override suspend fun clearQuizzesForUser(userId: String) { quizzes.removeAll { it.userId == userId } }
         override suspend fun clearQuizzes() { quizzes.clear() }
-    }
-
-    class FakeGuestTelemetryDao : GuestTelemetryDao {
-        val guests = mutableListOf<GuestTelemetryEntity>()
-        override fun getAllGuestsFlow(): Flow<List<GuestTelemetryEntity>> = flowOf(guests.toList())
-        override suspend fun getGuestById(guestId: String): GuestTelemetryEntity? = guests.find { it.guestId == guestId }
-        override suspend fun insertGuest(guest: GuestTelemetryEntity) {
-            guests.removeAll { it.guestId == guest.guestId }
-            guests.add(guest)
-        }
-        override suspend fun updateGuest(guest: GuestTelemetryEntity) {
-            val idx = guests.indexOfFirst { it.guestId == guest.guestId }
-            if (idx != -1) guests[idx] = guest
-        }
-        override suspend fun purgeOldGuests(cutoffTimestamp: Long): Int {
-            val before = guests.size
-            guests.removeAll { it.lastActiveTimestamp < cutoffTimestamp }
-            return before - guests.size
-        }
     }
 
     class FakeNotificationDao : NotificationDao {
         val notifications = mutableListOf<NotificationEntity>()
-        override fun getNotificationsForStudentFlow(role: String, classLevel: String): Flow<List<NotificationEntity>> = flowOf(notifications.toList())
-        override fun getNotificationsForAdminFlow(): Flow<List<NotificationEntity>> = flowOf(notifications.toList())
-        override fun getUnreadCountForStudentFlow(role: String, classLevel: String): Flow<Int> = flowOf(notifications.count { !it.isRead })
-        override fun getUnreadCountForAdminFlow(): Flow<Int> = flowOf(notifications.count { !it.isRead })
+        override fun getNotificationsForStudentFlow(userId: String, role: String, classLevel: String): Flow<List<NotificationEntity>> =
+            flowOf(notifications.filter { it.userId == userId })
+        override fun getNotificationsForAdminFlow(userId: String): Flow<List<NotificationEntity>> =
+            flowOf(notifications.filter { it.userId == userId })
+        override fun getUnreadCountForStudentFlow(userId: String, role: String, classLevel: String): Flow<Int> =
+            flowOf(notifications.count { it.userId == userId && !it.isRead })
+        override fun getUnreadCountForAdminFlow(userId: String): Flow<Int> =
+            flowOf(notifications.count { it.userId == userId && !it.isRead })
         override suspend fun insertNotification(notification: NotificationEntity) {
-            notifications.removeAll { it.id == notification.id }
+            notifications.removeAll { it.userId == notification.userId && it.id == notification.id }
             notifications.add(notification)
         }
         override suspend fun insertNotifications(notifications: List<NotificationEntity>) {
             notifications.forEach { insertNotification(it) }
         }
         override suspend fun insertNotificationIgnore(notification: NotificationEntity) {
-            if (notifications.none { it.id == notification.id }) {
+            if (notifications.none { it.userId == notification.userId && it.id == notification.id }) {
                 notifications.add(notification)
             }
         }
-        override suspend fun markAsRead(id: String) {
-            val idx = notifications.indexOfFirst { it.id == id }
+        override suspend fun getNotificationIdsForUser(userId: String): List<String> =
+            notifications.filter { it.userId == userId }.map { it.id }
+
+        override suspend fun getReadNotificationIdsForUser(userId: String): List<String> =
+            notifications.filter { it.userId == userId && it.isRead }.map { it.id }
+
+        override suspend fun markAsRead(userId: String, id: String) {
+            val idx = notifications.indexOfFirst { it.userId == userId && it.id == id }
             if (idx != -1) notifications[idx] = notifications[idx].copy(isRead = true)
         }
-        override suspend fun markAllAsRead() {
+        override suspend fun markAllAsReadForUser(userId: String) {
             for (i in notifications.indices) {
-                notifications[i] = notifications[i].copy(isRead = true)
+                if (notifications[i].userId == userId) {
+                    notifications[i] = notifications[i].copy(isRead = true)
+                }
             }
         }
-        override suspend fun deleteNotification(id: String) {
-            notifications.removeAll { it.id == id }
+        override suspend fun deleteNotification(userId: String, id: String) {
+            notifications.removeAll { it.userId == userId && it.id == id }
+        }
+        override suspend fun clearNotificationsForUser(userId: String) {
+            notifications.removeAll { it.userId == userId }
         }
         override suspend fun clearNotifications() {
             notifications.clear()
@@ -214,17 +237,19 @@ class RepositoryTest {
             notifications.removeAll { it.timestamp < cutoffTimestamp }
             return before - notifications.size
         }
-        override suspend fun trimNotificationHistory(keepLimit: Int): Int {
-            if (notifications.size > keepLimit) {
-                val excess = notifications.size - keepLimit
-                repeat(excess) { notifications.removeAt(0) }
+        override suspend fun trimNotificationHistory(userId: String, keepLimit: Int): Int {
+            val userNotifs = notifications.filter { it.userId == userId }
+            if (userNotifs.size > keepLimit) {
+                val excess = userNotifs.size - keepLimit
+                val toRemove = userNotifs.take(excess).toSet()
+                notifications.removeAll(toRemove)
                 return excess
             }
             return 0
         }
     }
 
-    class FakeApiService : ApiService {
+    open class FakeApiService : ApiService {
         val enquiriesList = mutableListOf(
             EnquiryInfo("enq_1", "John Doe", "john@example.com", "9876543210", "Class 10", "Science", "Enquiry 1", "Pending", null, "2026-06-18")
         )
@@ -276,19 +301,43 @@ class RepositoryTest {
             return SimpleMessageResponse("Registration successful! Awaiting Admin approval.")
         }
 
-        override suspend fun getStudentDashboard(token: String): DashboardResponse {
+        override suspend fun sendGuardianOtp(request: GuardianOtpSendRequest): SimpleMessageResponse {
+            return SimpleMessageResponse("Guardian OTP sent.")
+        }
+
+        override suspend fun verifyGuardianOtp(request: GuardianOtpVerifyRequest): GuardianOtpVerifyResponse {
+            return GuardianOtpVerifyResponse(
+                verified = request.otp == "123456",
+                consentToken = if (request.otp == "123456") "guardian_token_${request.parentsMobile}" else null,
+                message = if (request.otp == "123456") "Verified" else "Invalid OTP"
+            )
+        }
+
+        override suspend fun getStudentDashboard(token: String, updatedAfter: String?, limit: Int?): DashboardResponse {
             return DashboardResponse(emptyList(), emptyList(), emptyList())
         }
 
-        override suspend fun getLibraryResources(token: String, category: String): LibraryResourcesResponse {
+        override suspend fun getLibraryResources(token: String, category: String, page: Int?, limit: Int?): LibraryResourcesResponse {
             return LibraryResourcesResponse(emptyList())
         }
 
-        override suspend fun downloadResource(token: String, resourceId: String): DownloadResourceResponse {
-            return DownloadResourceResponse("test.pdf", "data:application/pdf;base64,AAA=")
+        override suspend fun downloadResource(token: String, resourceId: String): retrofit2.Response<okhttp3.ResponseBody> {
+            return retrofit2.Response.success(
+                "%PDF-1.4\nMock PDF content".toByteArray().toResponseBody("application/pdf".toMediaType())
+            )
         }
 
         override suspend fun submitDoubt(token: String, request: DoubtRequest): SimpleMessageResponse {
+            return SimpleMessageResponse("Success")
+        }
+
+        override suspend fun submitDoubtMultipart(
+            token: String,
+            title: RequestBody,
+            subject: RequestBody,
+            message: RequestBody,
+            file: MultipartBody.Part?
+        ): SimpleMessageResponse {
             return SimpleMessageResponse("Success")
         }
 
@@ -323,6 +372,15 @@ class RepositoryTest {
             return SimpleMessageResponse("Success")
         }
 
+        override suspend fun submitDoubtReplyMultipart(
+            token: String,
+            doubtId: String,
+            message: RequestBody,
+            file: MultipartBody.Part?
+        ): SimpleMessageResponse {
+            return SimpleMessageResponse("Success")
+        }
+
         override suspend fun updateDoubtStatus(token: String, doubtId: String, request: UpdateDoubtStatusRequest): SimpleMessageResponse {
             return SimpleMessageResponse("Success")
         }
@@ -335,19 +393,19 @@ class RepositoryTest {
             return SubmitQuizResponse("Success", 0, 0, emptyList())
         }
 
-        override suspend fun getAdminStudents(token: String): AdminStudentsResponse {
+        override suspend fun getAdminStudents(token: String, page: Int?, limit: Int?, updatedAfter: String?): AdminStudentsResponse {
             return AdminStudentsResponse(emptyList())
         }
 
-        override suspend fun getAdminRecords(token: String, type: String): AdminRecordResponse {
+        override suspend fun getAdminRecords(token: String, type: String, page: Int?, limit: Int?, updatedAfter: String?): AdminRecordResponse {
             return AdminRecordResponse(emptyList())
         }
 
-        override suspend fun addAdminRecord(token: String, type: String, request: Map<String, @JvmSuppressWildcards Any>): SimpleMessageResponse {
+        override suspend fun addAdminRecord(token: String, type: String, request: AdminRecordRequest): SimpleMessageResponse {
             return SimpleMessageResponse("Success")
         }
 
-        override suspend fun updateAdminRecord(token: String, type: String, id: String, request: Map<String, @JvmSuppressWildcards Any>): SimpleMessageResponse {
+        override suspend fun updateAdminRecord(token: String, type: String, id: String, request: AdminRecordRequest): SimpleMessageResponse {
             return SimpleMessageResponse("Success")
         }
 
@@ -355,7 +413,20 @@ class RepositoryTest {
             return SimpleMessageResponse("Success")
         }
 
-        override suspend fun uploadStudyMaterial(token: String, request: Map<String, @JvmSuppressWildcards Any>): SimpleMessageResponse {
+        override suspend fun uploadStudyMaterial(token: String, request: UploadStudyMaterialRequest): SimpleMessageResponse {
+            return SimpleMessageResponse("Success")
+        }
+
+        override suspend fun uploadStudyMaterialMultipart(
+            token: String,
+            title: RequestBody,
+            category: RequestBody,
+            classSelection: RequestBody,
+            subject: RequestBody,
+            fileSize: RequestBody,
+            allowedEmails: RequestBody?,
+            file: MultipartBody.Part
+        ): SimpleMessageResponse {
             return SimpleMessageResponse("Success")
         }
 
@@ -395,7 +466,7 @@ class RepositoryTest {
             return LibraryResourcesResponse(emptyList())
         }
 
-        override suspend fun updateLibraryResource(token: String, id: String, request: Map<String, @JvmSuppressWildcards Any>): SimpleMessageResponse {
+        override suspend fun updateLibraryResource(token: String, id: String, request: UpdateLibraryResourceRequest): SimpleMessageResponse {
             return SimpleMessageResponse("Success")
         }
 
@@ -423,11 +494,11 @@ class RepositoryTest {
             return SimpleMessageResponse("Success")
         }
 
-        override suspend fun updateStudentStatus(token: String, id: String, request: Map<String, @JvmSuppressWildcards Any>): SimpleMessageResponse {
+        override suspend fun updateStudentStatus(token: String, id: String, request: UpdateStudentStatusRequest): SimpleMessageResponse {
             return SimpleMessageResponse("Success")
         }
 
-        override suspend fun updateStudent(token: String, id: String, request: Map<String, @JvmSuppressWildcards Any>): SimpleMessageResponse {
+        override suspend fun updateStudent(token: String, id: String, request: UpdateStudentRequest): SimpleMessageResponse {
             return SimpleMessageResponse("Success")
         }
 
@@ -440,13 +511,13 @@ class RepositoryTest {
             return json.toResponseBody("application/json".toMediaTypeOrNull())
         }
 
-        override suspend fun updateEnquiry(token: String, id: String, request: Map<String, @JvmSuppressWildcards Any>): SimpleMessageResponse {
+        override suspend fun updateEnquiry(token: String, id: String, request: UpdateEnquiryRequest): SimpleMessageResponse {
             val idx = enquiriesList.indexOfFirst { it.id == id }
             if (idx != -1) {
                 val existing = enquiriesList[idx]
                 enquiriesList[idx] = existing.copy(
-                    status = request["status"] as? String ?: existing.status,
-                    remarks = request["remarks"] as? String ?: existing.remarks
+                    status = request.status,
+                    remarks = request.remarks ?: existing.remarks
                 )
             }
             return SimpleMessageResponse("Success")
@@ -462,8 +533,8 @@ class RepositoryTest {
         val notificationsList = mutableListOf<RemoteNotificationItem>()
         val quizHistoryList = mutableListOf<QuizHistoryItem>()
 
-        override suspend fun getStudentHomework(token: String): StudentHomeworkResponse = StudentHomeworkResponse("Class 10", studentHomeworkList.toList())
-        override suspend fun getAdminHomework(token: String): AdminHomeworkResponse = AdminHomeworkResponse(adminHomeworkList.toList())
+        override suspend fun getStudentHomework(token: String, page: Int?, limit: Int?, updatedAfter: String?): StudentHomeworkResponse = StudentHomeworkResponse("Class 10", studentHomeworkList.toList())
+        override suspend fun getAdminHomework(token: String, page: Int?, limit: Int?, updatedAfter: String?): AdminHomeworkResponse = AdminHomeworkResponse(adminHomeworkList.toList())
         override suspend fun createHomework(token: String, request: CreateHomeworkRequest): SimpleMessageResponse {
             val item = RemoteHomeworkItem(
                 id = (adminHomeworkList.size + 1),
@@ -477,6 +548,30 @@ class RepositoryTest {
                 createdAt = "2026-06-18T10:00:00Z"
             )
             adminHomeworkList.add(item)
+            return SimpleMessageResponse("Success")
+        }
+        override suspend fun createHomeworkMultipart(
+            token: String,
+            classLevel: RequestBody,
+            subject: RequestBody,
+            topic: RequestBody?,
+            questionText: RequestBody?,
+            assignedDate: RequestBody,
+            file: MultipartBody.Part?
+        ): SimpleMessageResponse {
+            adminHomeworkList.add(
+                RemoteHomeworkItem(
+                    id = (adminHomeworkList.size + 1),
+                    classLevel = "Class 10",
+                    subject = "Science",
+                    topic = "Multipart",
+                    questionText = null,
+                    imageName = null,
+                    imageData = null,
+                    assignedDate = "2026-06-18",
+                    createdAt = "2026-06-18T10:00:00Z"
+                )
+            )
             return SimpleMessageResponse("Success")
         }
         override suspend fun updateHomework(token: String, id: String, request: UpdateHomeworkRequest): SimpleMessageResponse {
@@ -500,7 +595,7 @@ class RepositoryTest {
             return SimpleMessageResponse("Success")
         }
 
-        override suspend fun getNotifications(token: String): NotificationsListResponse = NotificationsListResponse(notificationsList.toList(), notificationsList.count { it.isRead == 0 })
+        override suspend fun getNotifications(token: String, page: Int?, limit: Int?, updatedAfter: String?): NotificationsListResponse = NotificationsListResponse(notificationsList.toList(), notificationsList.count { it.isRead == 0 })
         override suspend fun sendCustomNotification(token: String, request: SendCustomNotificationRequest): SimpleMessageResponse {
             notificationsList.add(RemoteNotificationItem(
                 id = (notificationsList.size + 1),
@@ -539,8 +634,8 @@ class RepositoryTest {
             questions = emptyList()
         )
         override suspend fun getQuizHistory(token: String): QuizHistoryResponse = QuizHistoryResponse(quizHistoryList.toList())
-        override suspend fun refreshFallbackBank(token: String, request: Map<String, @JvmSuppressWildcards Any>): SimpleMessageResponse = SimpleMessageResponse("Success")
-        override suspend fun getFallbackBankStats(token: String): Map<String, Any> = emptyMap()
+        override suspend fun refreshFallbackBank(token: String, request: RefreshFallbackBankRequest): SimpleMessageResponse = SimpleMessageResponse("Success")
+        override suspend fun getFallbackBankStats(token: String): FallbackBankStatsResponse = FallbackBankStatsResponse()
         override suspend fun getAppVersion(): AppVersionResponse = AppVersionResponse()
     }
 
@@ -559,7 +654,6 @@ class RepositoryTest {
         `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
         `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
         `when`(mockDb.homeworkDao()).thenReturn(mock(HomeworkDao::class.java))
-        `when`(mockDb.guestTelemetryDao()).thenReturn(mock(GuestTelemetryDao::class.java))
         `when`(mockDb.notificationDao()).thenReturn(mock(NotificationDao::class.java))
         
         val fakeApi = FakeApiService()
@@ -596,7 +690,6 @@ class RepositoryTest {
         `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
         `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
         `when`(mockDb.homeworkDao()).thenReturn(mock(HomeworkDao::class.java))
-        `when`(mockDb.guestTelemetryDao()).thenReturn(mock(GuestTelemetryDao::class.java))
         `when`(mockDb.notificationDao()).thenReturn(mock(NotificationDao::class.java))
 
         val fakeApi = FakeApiService()
@@ -629,7 +722,6 @@ class RepositoryTest {
         `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
         `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
         `when`(mockDb.homeworkDao()).thenReturn(mock(HomeworkDao::class.java))
-        `when`(mockDb.guestTelemetryDao()).thenReturn(mock(GuestTelemetryDao::class.java))
         `when`(mockDb.notificationDao()).thenReturn(mock(NotificationDao::class.java))
 
         val fakeApi = FakeApiService()
@@ -653,7 +745,7 @@ class RepositoryTest {
     fun testEnquiriesCrud() = runBlocking {
         // Arrange
         val fakeUserDao = FakeUserDao()
-        fakeUserDao.insertUser(UserEntity("student_101", "Sajjan Mallik", "student@sparkingpathshala.in", "Class 10", "student", "approved", "bearer_token"))
+        fakeUserDao.insertUser(UserEntity("student_101", "Sajjan Mallik", "student@sparkingpathshala.in", "SP-101", "Class 10", SecurityUtils.encrypt("bearer_token"), "student"))
         val mockDb = mock(AppDatabase::class.java)
         `when`(mockDb.userDao()).thenReturn(fakeUserDao)
         `when`(mockDb.feeDao()).thenReturn(mock(FeeDao::class.java))
@@ -663,7 +755,6 @@ class RepositoryTest {
         `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
         `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
         `when`(mockDb.homeworkDao()).thenReturn(mock(HomeworkDao::class.java))
-        `when`(mockDb.guestTelemetryDao()).thenReturn(mock(GuestTelemetryDao::class.java))
         `when`(mockDb.notificationDao()).thenReturn(mock(NotificationDao::class.java))
         
         val fakeApi = FakeApiService()
@@ -679,7 +770,10 @@ class RepositoryTest {
         assertEquals("John Doe", enquiries?.first()?.name)
 
         // 2. Update enquiry
-        val updateResult = repository.updateAdminEnquiry("enq_1", mapOf("status" to "Contacted", "remarks" to "Spoke with parent"))
+        val updateResult = repository.updateAdminEnquiry(
+            "enq_1",
+            UpdateEnquiryRequest(status = "Contacted", remarks = "Spoke with parent")
+        )
         assertTrue(updateResult.isSuccess)
         assertEquals("contacted", fakeApi.enquiriesList.first().status)
         assertEquals("Spoke with parent", fakeApi.enquiriesList.first().remarks)
@@ -760,11 +854,10 @@ class RepositoryTest {
         `when`(mockDb.studyMaterialDao()).thenReturn(mock(StudyMaterialDao::class.java))
         `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
         `when`(mockDb.questionDao()).thenReturn(mockQuestionDao)
-        `when`(mockDb.homeworkDao()).thenReturn(mock(HomeworkDao::class.java))
-        `when`(mockDb.guestTelemetryDao()).thenReturn(mock(GuestTelemetryDao::class.java))
-        `when`(mockDb.notificationDao()).thenReturn(mock(NotificationDao::class.java))
+        `when`(mockDb.homeworkDao()).thenReturn(FakeHomeworkDao())
+        `when`(mockDb.notificationDao()).thenReturn(FakeNotificationDao())
         
-        `when`(mockQuestionDao.getQuestionsFlow(org.mockito.ArgumentMatchers.anyString()))
+        `when`(mockQuestionDao.getQuestionsFlow(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString()))
             .thenReturn(flowOf(emptyList()))
         
         val mockContext = mock(android.content.Context::class.java)
@@ -967,7 +1060,7 @@ class RepositoryTest {
             StudyMaterialEntity("m4", "Class 12 Test Series", "Desc", "Biology", "url4", "", false, "Class 12", "test-series", "active", null)
         ))
 
-        val allMaterials = fakeStudyMaterialDao.getAllMaterialsFlow().first()
+        val allMaterials = fakeStudyMaterialDao.getAllMaterialsFlow("").first()
         assertEquals(4, allMaterials.size)
 
         val class9Materials = allMaterials.filter { it.classLevel == "Class 9" }
@@ -1042,7 +1135,7 @@ class RepositoryTest {
         val purgedCount = fakeHomeworkDao.purgeOldHomework(thirtyDaysCutoff)
 
         assertEquals(1, purgedCount)
-        val remaining = fakeHomeworkDao.getAllHomeworkFlow().first()
+        val remaining = fakeHomeworkDao.getAllHomeworkFlow("").first()
         assertEquals(1, remaining.size)
         assertEquals("hw_recent", remaining[0].id)
     }
@@ -1069,22 +1162,25 @@ class RepositoryTest {
     fun testNormalStudent_OfflineDownloadsPersistenceAcrossLogout() = runBlocking {
         val fakeStudyMaterialDao = FakeStudyMaterialDao()
         fakeStudyMaterialDao.insertMaterials(listOf(
-            StudyMaterialEntity("m_downloaded", "Offline Physics PDF", "Desc", "Physics", "url1", "/storage/emulated/0/Download/m_downloaded.pdf", true, "Class 10", "notes", "active", null),
-            StudyMaterialEntity("m_cloud_only", "Cloud Only Notes", "Desc", "Math", "url2", "", false, "Class 10", "notes", "active", null)
+            StudyMaterialEntity("m_downloaded", "Offline Physics PDF", "Desc", "Physics", "url1", "/storage/emulated/0/Download/m_downloaded.pdf", true, "Class 10", "notes", "active", null, userId = "st_1"),
+            StudyMaterialEntity("m_cloud_only", "Cloud Only Notes", "Desc", "Math", "url2", "", false, "Class 10", "notes", "active", null, userId = "st_1")
         ))
 
-        // Student logs out -> clearNonDownloadedMaterials is called
-        fakeStudyMaterialDao.clearNonDownloadedMaterials()
+        // Student logs out -> clearNonDownloadedMaterialsForUser is called
+        fakeStudyMaterialDao.clearNonDownloadedMaterialsForUser("st_1")
 
-        val remaining = fakeStudyMaterialDao.getAllMaterialsFlow().first()
-        assertEquals("Downloaded offline files must survive logout", 1, remaining.size)
+        val remaining = fakeStudyMaterialDao.getAllMaterialsFlow("st_1").first()
+        assertEquals("Downloaded offline files must survive logout for same user", 1, remaining.size)
         assertEquals("m_downloaded", remaining[0].id)
         assertTrue(remaining[0].isDownloaded)
         assertEquals("/storage/emulated/0/Download/m_downloaded.pdf", remaining[0].localPath)
 
+        // Different sibling logs in -> cannot see st_1's downloaded material
+        assertTrue(fakeStudyMaterialDao.getAllMaterialsFlow("st_2").first().isEmpty())
+
         // User deletes downloaded file manually
-        fakeStudyMaterialDao.deleteMaterial("m_downloaded")
-        val afterManualDelete = fakeStudyMaterialDao.getAllMaterialsFlow().first()
+        fakeStudyMaterialDao.deleteMaterial("st_1", "m_downloaded")
+        val afterManualDelete = fakeStudyMaterialDao.getAllMaterialsFlow("st_1").first()
         assertEquals(0, afterManualDelete.size)
     }
 
@@ -1092,28 +1188,29 @@ class RepositoryTest {
     fun testNormalStudent_OfflineHomeworkPersistenceAcrossLogout() = runBlocking {
         val fakeHomeworkDao = FakeHomeworkDao()
         fakeHomeworkDao.insertHomework(listOf(
-            HomeworkEntity("hw_downloaded", "Offline Math Worksheet", "Solve chapter 5", "Math", "Class 10", isDownloaded = true, localPath = "/storage/emulated/0/Download/hw.pdf"),
-            HomeworkEntity("hw_cloud", "Online Assignment", "Complete online", "Physics", "Class 10", isDownloaded = false)
+            HomeworkEntity("hw_downloaded", "Offline Math Worksheet", "Solve chapter 5", "Math", "Class 10", isDownloaded = true, localPath = "/storage/emulated/0/Download/hw.pdf", userId = "st_1"),
+            HomeworkEntity("hw_cloud", "Online Assignment", "Complete online", "Physics", "Class 10", isDownloaded = false, userId = "st_1")
         ))
 
-        fakeHomeworkDao.clearNonDownloadedHomework()
+        fakeHomeworkDao.clearNonDownloadedHomeworkForUser("st_1")
 
-        val remaining = fakeHomeworkDao.getAllHomeworkFlow().first()
-        assertEquals("Downloaded offline homework must survive logout", 1, remaining.size)
+        val remaining = fakeHomeworkDao.getAllHomeworkFlow("st_1").first()
+        assertEquals("Downloaded offline homework must survive logout for same user", 1, remaining.size)
         assertEquals("hw_downloaded", remaining[0].id)
         assertTrue(remaining[0].isDownloaded)
+        assertTrue(fakeHomeworkDao.getAllHomeworkFlow("st_2").first().isEmpty())
     }
 
     @Test
     fun testNormalStudent_AttendanceAndTestResultsCalculation() = runBlocking {
         val fakeAttendanceDao = FakeAttendanceDao()
         fakeAttendanceDao.insertAttendance(listOf(
-            AttendanceEntity(date = "2026-08-01", isPresent = true, remarks = "Present on time"),
-            AttendanceEntity(date = "2026-08-02", isPresent = true, remarks = "Present"),
-            AttendanceEntity(date = "2026-08-03", isPresent = false, remarks = "Sick leave")
+            AttendanceEntity(date = "2026-08-01", isPresent = true, remarks = "Present on time", userId = "st_1"),
+            AttendanceEntity(date = "2026-08-02", isPresent = true, remarks = "Present", userId = "st_1"),
+            AttendanceEntity(date = "2026-08-03", isPresent = false, remarks = "Sick leave", userId = "st_1")
         ))
 
-        val logs = fakeAttendanceDao.getAttendanceFlow().first()
+        val logs = fakeAttendanceDao.getAttendanceFlow("st_1").first()
         val total = logs.size
         val present = logs.count { it.isPresent }
         val percentage = (present.toFloat() / total * 100).toInt()
@@ -1214,7 +1311,7 @@ class RepositoryTest {
         )
         materialDao.updateMaterial(updated)
 
-        val retrieved = materialDao.getMaterialById("mat_101")
+        val retrieved = materialDao.getMaterialById("", "mat_101")
         assertNotNull(retrieved)
         assertEquals("Thermodynamics & Kinetic Theory (Updated)", retrieved?.title)
         assertEquals("Physics Advanced", retrieved?.subject)
@@ -1222,8 +1319,8 @@ class RepositoryTest {
         assertEquals("student1@test.com, student2@test.com", retrieved?.allowedEmails)
 
         // Delete material
-        materialDao.deleteMaterial("mat_101")
-        val deleted = materialDao.getMaterialById("mat_101")
+        materialDao.deleteMaterial("", "mat_101")
+        val deleted = materialDao.getMaterialById("", "mat_101")
         assertNull(deleted)
     }
 
@@ -1523,18 +1620,21 @@ class RepositoryTest {
     fun testAdminHomework_RoleAccessValidation() {
         val adminRole = "admin"
         val billingAdminRole = "billing_admin"
+        val ownerRole = "owner"
         val studentRole = "student"
         val guestRole = "guest"
 
-        fun isUserAdmin(role: String, email: String): Boolean {
-            return role == "admin" || role == "billing_admin" || role.contains("admin") || email.equals("sajjanmallik@sparkingpathshala.in", ignoreCase = true)
-        }
+        val adminUser = UserEntity("u1", "Admin", "admin@school.com", "ADM-1", "All", "tok", adminRole)
+        val billingUser = UserEntity("u2", "Billing", "billing@school.com", "ADM-2", "All", "tok", billingAdminRole)
+        val ownerUser = UserEntity("u3", "Owner", "owner@school.com", "ADM-3", "All", "tok", ownerRole)
+        val studentWithAdminEmail = UserEntity("u4", "Student", "sajjanmallik@sparkingpathshala.in", "SP-1", "Class 10", "tok", studentRole)
+        val guestUser = UserEntity("u5", "Guest", "guest@school.com", "GUEST", "All", "tok", guestRole)
 
-        assertTrue("Admin role must have upload options", isUserAdmin(adminRole, "admin@school.com"))
-        assertTrue("Billing admin role must have upload options", isUserAdmin(billingAdminRole, "billing@school.com"))
-        assertTrue("Admin email must have upload options", isUserAdmin("user", "sajjanmallik@sparkingpathshala.in"))
-        assertFalse("Student role must not have admin upload options", isUserAdmin(studentRole, "student@school.com"))
-        assertFalse("Guest role must not have admin upload options", isUserAdmin(guestRole, "guest@school.com"))
+        assertTrue("Admin role must have upload options", adminUser.isAdmin())
+        assertTrue("Billing admin role must have upload options", billingUser.isAdmin())
+        assertTrue("Owner role must have upload options", ownerUser.isAdmin())
+        assertFalse("Student role must NEVER escalate via email match", studentWithAdminEmail.isAdmin())
+        assertFalse("Guest role must not have admin upload options", guestUser.isAdmin())
     }
 
     @Test
@@ -1575,24 +1675,41 @@ class RepositoryTest {
     }
 
     @Test
-    fun testGuestTelemetry_RealNetworkDataValidation() {
-        val sampleRealTelemetry = SecurityUtils.NetworkTelemetryInfo(
-            ipAddress = "103.211.54.12",
-            location = "Patna, India",
-            country = "India"
-        )
+    fun testAdminRecordPayload_MapsToTypedWireRequestDto() {
+        val feeDto = AdminRecordPayload.Fee(
+            studentEmail = "s@school.in",
+            month = "November 2026",
+            totalDue = 1500.0,
+            amountPaid = 1500.0,
+            paymentDate = "2026-11-30",
+            status = "Paid",
+            adjustedAmount = 0.0,
+            remarks = "Cash counter",
+            paymentMode = "Cash",
+            transactionReferenceNumber = "TXN-123"
+        ).toRequestDto()
+        assertEquals("s@school.in", feeDto.studentEmail)
+        assertEquals("November 2026", feeDto.month)
+        assertEquals(1500.0, feeDto.totalDue)
+        assertEquals("TXN-123", feeDto.transactionReferenceNumber)
+        assertNull(feeDto.name)
 
-        assertFalse("Real IP must not contain placeholder Mobile/WiFi text", sampleRealTelemetry.ipAddress.contains("Mobile/WiFi"))
-        assertTrue("Real IP must be valid IPv4 or network identifier", sampleRealTelemetry.ipAddress.matches(Regex("^([0-9]{1,3}\\.){3}[0-9]{1,3}$")) || sampleRealTelemetry.ipAddress == "Offline")
-        assertTrue("Real Location must include country name", sampleRealTelemetry.location.contains(sampleRealTelemetry.country))
-        assertEquals("India", sampleRealTelemetry.country)
+        val attendanceDto = AdminRecordPayload.Attendance(
+            studentEmail = "s@school.in",
+            date = "2026-11-30",
+            status = "Present"
+        ).toRequestDto()
+        assertEquals("s@school.in", attendanceDto.studentEmail)
+        assertEquals("2026-11-30", attendanceDto.date)
+        assertEquals("Present", attendanceDto.status)
     }
 
     @Test
     fun testUserEntity_RBACExtensions() {
         val adminUser = UserEntity("u1", "Admin", "admin@sparkingpathshala.in", "ADM-1", "All", "token", "admin")
         val billingAdmin = UserEntity("u2", "Billing", "billing@sparkingpathshala.in", "ADM-2", "All", "token", "billing_admin")
-        val ownerAdmin = UserEntity("u3", "Sajjan", "sajjanmallik@sparkingpathshala.in", "ADM-3", "All", "token", "student")
+        val ownerAdmin = UserEntity("u3", "Owner", "owner@sparkingpathshala.in", "ADM-3", "All", "token", "owner")
+        val studentWithAdminEmail = UserEntity("u3_s", "Student", "sajjanmallik@sparkingpathshala.in", "SP-99", "Class 10", "token", "student")
         val studentUser = UserEntity("u4", "Student", "student@sparkingpathshala.in", "SP-101", "Class 10", "token", "student")
         val guestUser = UserEntity("u5", "Guest", "guest@sparkingpathshala.in", "SP-GUEST", "All", "token", "guest")
         val nullUser: UserEntity? = null
@@ -1605,6 +1722,7 @@ class RepositoryTest {
         assertFalse("billingAdmin is not student", billingAdmin.isStudent())
 
         assertTrue("ownerAdmin is admin", ownerAdmin.isAdmin())
+        assertFalse("student email match must not grant admin", studentWithAdminEmail.isAdmin())
 
         assertFalse("studentUser is not admin", studentUser.isAdmin())
         assertTrue("studentUser is student", studentUser.isStudent())
@@ -1645,11 +1763,10 @@ class RepositoryTest {
         val fakeFeeDao = mock(FeeDao::class.java)
         val fakeResultDao = mock(ResultDao::class.java)
         val fakeAttDao = mock(AttendanceDao::class.java)
-        val fakeGuestDao = mock(GuestTelemetryDao::class.java)
         val fakeNotificationDao = mock(NotificationDao::class.java)
 
-        val q1 = QuestionEntity("q1", "practice_quiz", "What is the capital of France?", "London", "Paris", "Berlin", "Rome", 1, "Paris is the capital of France.")
-        val q2 = QuestionEntity("q2", "practice_quiz", "What is 2 + 2?", "3", "4", "5", "6", 1, "2 + 2 = 4.")
+        val q1 = QuestionEntity("q1", "practice_quiz", "What is the capital of France?", "London", "Paris", "Berlin", "Rome", 1, "Paris is the capital of France.", userId = "guest")
+        val q2 = QuestionEntity("q2", "practice_quiz", "What is 2 + 2?", "3", "4", "5", "6", 1, "2 + 2 = 4.", userId = "guest")
         fakeQuestionDao.insertQuestions(listOf(q1, q2))
 
         `when`(mockDb.userDao()).thenReturn(fakeUserDao)
@@ -1660,7 +1777,6 @@ class RepositoryTest {
         `when`(mockDb.feeDao()).thenReturn(fakeFeeDao)
         `when`(mockDb.resultDao()).thenReturn(fakeResultDao)
         `when`(mockDb.attendanceDao()).thenReturn(fakeAttDao)
-        `when`(mockDb.guestTelemetryDao()).thenReturn(fakeGuestDao)
         `when`(mockDb.notificationDao()).thenReturn(fakeNotificationDao)
 
         val repo = AppRepositoryImpl(mockDb, FakeApiService(), OkHttpClient())
@@ -1698,7 +1814,7 @@ class RepositoryTest {
         val hw2 = HomeworkEntity("hw2", "Physics Homework", "Optics ray diagram", "Physics", "Class 10", null, null, "data:text/plain;base64,VGVzdA==", "TXT", "/data/user/0/app/hw_hw2.txt", true, 2000L, "2026-08-21", 100)
         hwDao.insertHomework(listOf(hw1, hw2))
 
-        val allHw = hwDao.getAllHomeworkFlow().first()
+        val allHw = hwDao.getAllHomeworkFlow("").first()
         assertEquals(2, allHw.size)
 
         val downloadedOnly = allHw.filter { it.isDownloaded }
@@ -1715,7 +1831,7 @@ class RepositoryTest {
         val mat2 = StudyMaterialEntity("m2", "Math Formula Sheet", "Formulas", "Maths", "https://url.com", "/data/user/0/app/notes_m2.pdf", true, "Class 10", "guides")
         materialDao.insertMaterials(listOf(mat1, mat2))
 
-        val allMaterials = materialDao.getAllMaterialsFlow().first()
+        val allMaterials = materialDao.getAllMaterialsFlow("").first()
         assertEquals(2, allMaterials.size)
 
         val downloadedMaterials = allMaterials.filter { it.isDownloaded }
@@ -1730,7 +1846,7 @@ class RepositoryTest {
             outWidth = 4000
             outHeight = 3000
         }
-        val sampleSize = com.sparkingpathshala.app.ui.ondemand.calculateInSampleSize(options, 1280, 1280)
+        val sampleSize = com.sparkingpathshala.app.utils.FileUtils.calculateInSampleSize(options, 1280, 1280)
         assertTrue("Sample size for 4000x3000 downsampled to 1280x1280 must be at least 2", sampleSize >= 2)
         assertEquals(2, sampleSize)
 
@@ -1738,14 +1854,14 @@ class RepositoryTest {
             outWidth = 8000
             outHeight = 6000
         }
-        val hugeSampleSize = com.sparkingpathshala.app.ui.ondemand.calculateInSampleSize(hugeOptions, 1280, 1280)
+        val hugeSampleSize = com.sparkingpathshala.app.utils.FileUtils.calculateInSampleSize(hugeOptions, 1280, 1280)
         assertTrue("Sample size for 8000x6000 image must be 4", hugeSampleSize == 4)
 
         val smallOptions = android.graphics.BitmapFactory.Options().apply {
             outWidth = 800
             outHeight = 600
         }
-        val smallSampleSize = com.sparkingpathshala.app.ui.ondemand.calculateInSampleSize(smallOptions, 1280, 1280)
+        val smallSampleSize = com.sparkingpathshala.app.utils.FileUtils.calculateInSampleSize(smallOptions, 1280, 1280)
         assertEquals("Sample size for small image must be 1 (no downsampling)", 1, smallSampleSize)
     }
 
@@ -1768,38 +1884,34 @@ class RepositoryTest {
     }
 
     @Test
-    fun testAesV2CbcDecryptionBackwardCompatibility() {
-        val originalSecret = "jwt_bearer_token_secret_v2_backward_compatible"
-        val v2Encrypted = SecurityUtils.encryptV2(originalSecret)
-
-        // Must start with v2: prefix
-        assertTrue("Ciphertext must use v2 prefix", v2Encrypted.startsWith("v2:"))
-
-        // Decrypt using modern SecurityUtils.decrypt()
-        assertEquals(originalSecret, SecurityUtils.decrypt(v2Encrypted))
-    }
-
-    @Test
-    fun testAesLegacyEcbDecryptionFallback() {
-        // Raw plaintext encrypted via legacy ECB
+    fun testAesV2CbcAndLegacyEcbAreRejected() {
         val legacyKey = byteArrayOf(115, 112, 97, 114, 107, 105, 110, 103, 112, 97, 116, 104, 115, 104, 97, 108)
         val secretKey = javax.crypto.spec.SecretKeySpec(legacyKey, "AES")
-        val cipher = javax.crypto.Cipher.getInstance("AES")
-        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, secretKey)
-        val plain = "legacy_token_pre_v2"
-        val encryptedBytes = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
-        val legacyCiphertext = java.util.Base64.getEncoder().encodeToString(encryptedBytes)
 
-        // Decrypt using SecurityUtils
-        val decrypted = SecurityUtils.decrypt(legacyCiphertext)
-        assertEquals("Legacy ECB ciphertext must seamlessly decrypt without v2 prefix", plain, decrypted)
+        // Simulate legacy v2: CBC ciphertext
+        val iv = ByteArray(16) { 1 }
+        val cbcCipher = javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding")
+        cbcCipher.init(javax.crypto.Cipher.ENCRYPT_MODE, secretKey, javax.crypto.spec.IvParameterSpec(iv))
+        val cbcBytes = iv + cbcCipher.doFinal("legacy_v2_token".toByteArray(Charsets.UTF_8))
+        val v2Ciphertext = "v2:" + java.util.Base64.getEncoder().encodeToString(cbcBytes)
+        assertEquals("Legacy v2 CBC ciphertext must be rejected", "", SecurityUtils.decrypt(v2Ciphertext))
+
+        // Simulate legacy AES-ECB ciphertext
+        val ecbCipher = javax.crypto.Cipher.getInstance("AES/ECB/PKCS5Padding")
+        ecbCipher.init(javax.crypto.Cipher.ENCRYPT_MODE, secretKey)
+        val ecbCiphertext = java.util.Base64.getEncoder().encodeToString(
+            ecbCipher.doFinal("legacy_token_pre_v2".toByteArray(Charsets.UTF_8))
+        )
+        assertEquals("Legacy ECB ciphertext must be rejected", "", SecurityUtils.decrypt(ecbCiphertext))
     }
 
     @Test
     fun testPurgeExpiredNotifications() = runBlocking {
+        val fakeUserDao = FakeUserDao()
+        fakeUserDao.insertUser(UserEntity("st_1", "Student", "student@test.com", "01", "Class 10", SecurityUtils.encrypt("token"), "student"))
         val mockDb = mock(AppDatabase::class.java)
         val mockNotificationDao = mock(NotificationDao::class.java)
-        `when`(mockDb.userDao()).thenReturn(mock(UserDao::class.java))
+        `when`(mockDb.userDao()).thenReturn(fakeUserDao)
         `when`(mockDb.feeDao()).thenReturn(mock(FeeDao::class.java))
         `when`(mockDb.resultDao()).thenReturn(mock(ResultDao::class.java))
         `when`(mockDb.attendanceDao()).thenReturn(mock(AttendanceDao::class.java))
@@ -1807,11 +1919,10 @@ class RepositoryTest {
         `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
         `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
         `when`(mockDb.homeworkDao()).thenReturn(mock(HomeworkDao::class.java))
-        `when`(mockDb.guestTelemetryDao()).thenReturn(mock(GuestTelemetryDao::class.java))
         `when`(mockDb.notificationDao()).thenReturn(mockNotificationDao)
 
         `when`(mockNotificationDao.purgeOldNotifications(org.mockito.ArgumentMatchers.anyLong())).thenReturn(5)
-        `when`(mockNotificationDao.trimNotificationHistory(100)).thenReturn(3)
+        `when`(mockNotificationDao.trimNotificationHistory("st_1", 100)).thenReturn(3)
 
         val repo = AppRepositoryImpl(mockDb, FakeApiService(), OkHttpClient())
         val purgedCount = repo.purgeExpiredNotifications()
@@ -1822,7 +1933,6 @@ class RepositoryTest {
     @Test
     fun testLoginAsGuest_GeneratesEncryptedTokenAndInsertsGuestUser() = runBlocking {
         val fakeUserDao = FakeUserDao()
-        val fakeGuestTelemetryDao = FakeGuestTelemetryDao()
         val fakeNotificationDao = FakeNotificationDao()
         val mockDb = mock(AppDatabase::class.java)
         `when`(mockDb.userDao()).thenReturn(fakeUserDao)
@@ -1833,17 +1943,10 @@ class RepositoryTest {
         `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
         `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
         `when`(mockDb.homeworkDao()).thenReturn(mock(HomeworkDao::class.java))
-        `when`(mockDb.guestTelemetryDao()).thenReturn(fakeGuestTelemetryDao)
         `when`(mockDb.notificationDao()).thenReturn(fakeNotificationDao)
 
         val repo = AppRepositoryImpl(mockDb, FakeApiService(), OkHttpClient())
-        val result = repo.loginAsGuest(
-            guestId = "guest_test_123",
-            deviceName = "Pixel 8",
-            deviceModel = "Google",
-            location = "Delhi, India",
-            ipAddress = "192.168.1.100"
-        )
+        val result = repo.loginAsGuest(guestId = "guest_test_123")
 
         assertTrue(result.isSuccess)
         val guest = result.getOrNull()
@@ -1854,9 +1957,6 @@ class RepositoryTest {
         assertTrue(guest?.token?.isNotEmpty() == true)
         val cached = fakeUserDao.getUserDirect()
         assertEquals(guest?.id, cached?.id)
-        val savedGuest = fakeGuestTelemetryDao.getGuestById("guest_test_123")
-        assertNotNull(savedGuest)
-        assertEquals("Pixel 8", savedGuest?.deviceName)
     }
 
     @Test
@@ -1874,7 +1974,6 @@ class RepositoryTest {
         `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
         `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
         `when`(mockDb.homeworkDao()).thenReturn(fakeHomeworkDao)
-        `when`(mockDb.guestTelemetryDao()).thenReturn(mock(GuestTelemetryDao::class.java))
         `when`(mockDb.notificationDao()).thenReturn(fakeNotificationDao)
 
         val fakeApi = FakeApiService()
@@ -1917,7 +2016,6 @@ class RepositoryTest {
         `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
         `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
         `when`(mockDb.homeworkDao()).thenReturn(fakeHomeworkDao)
-        `when`(mockDb.guestTelemetryDao()).thenReturn(mock(GuestTelemetryDao::class.java))
         `when`(mockDb.notificationDao()).thenReturn(fakeNotificationDao)
 
         val fakeApi = FakeApiService()
@@ -1960,7 +2058,6 @@ class RepositoryTest {
         `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
         `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
         `when`(mockDb.homeworkDao()).thenReturn(fakeHomeworkDao)
-        `when`(mockDb.guestTelemetryDao()).thenReturn(mock(GuestTelemetryDao::class.java))
         `when`(mockDb.notificationDao()).thenReturn(fakeNotificationDao)
 
         val fakeApi = FakeApiService()
@@ -2007,7 +2104,8 @@ class RepositoryTest {
                 isDownloaded = false,
                 dueDate = "2026-06-20",
                 maxMarks = 10,
-                createdAt = System.currentTimeMillis()
+                createdAt = System.currentTimeMillis(),
+                userId = "ad_1"
             )
         )
         val fakeNotificationDao = FakeNotificationDao()
@@ -2020,7 +2118,6 @@ class RepositoryTest {
         `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
         `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
         `when`(mockDb.homeworkDao()).thenReturn(fakeHomeworkDao)
-        `when`(mockDb.guestTelemetryDao()).thenReturn(mock(GuestTelemetryDao::class.java))
         `when`(mockDb.notificationDao()).thenReturn(fakeNotificationDao)
 
         val fakeApi = FakeApiService()
@@ -2042,7 +2139,7 @@ class RepositoryTest {
         )
 
         assertTrue(updateResult.isSuccess)
-        val updated = fakeHomeworkDao.getHomeworkById("hw_1")
+        val updated = fakeHomeworkDao.getHomeworkById("ad_1", "hw_1")
         assertEquals("New Biology Title", updated?.title)
         assertEquals("Biology", updated?.subject)
     }
@@ -2067,7 +2164,8 @@ class RepositoryTest {
                 isDownloaded = false,
                 dueDate = "2026-06-20",
                 maxMarks = 10,
-                createdAt = System.currentTimeMillis()
+                createdAt = System.currentTimeMillis(),
+                userId = "ad_1"
             )
         )
         val fakeNotificationDao = FakeNotificationDao()
@@ -2080,7 +2178,6 @@ class RepositoryTest {
         `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
         `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
         `when`(mockDb.homeworkDao()).thenReturn(fakeHomeworkDao)
-        `when`(mockDb.guestTelemetryDao()).thenReturn(mock(GuestTelemetryDao::class.java))
         `when`(mockDb.notificationDao()).thenReturn(fakeNotificationDao)
 
         val fakeApi = FakeApiService()
@@ -2092,7 +2189,7 @@ class RepositoryTest {
         val delResult = repo.deleteHomework("hw_10")
         assertTrue(delResult.isSuccess)
 
-        val found = fakeHomeworkDao.getHomeworkById("hw_10")
+        val found = fakeHomeworkDao.getHomeworkById("ad_1", "hw_10")
         assertNull(found)
         assertEquals(0, fakeApi.adminHomeworkList.size)
     }
@@ -2111,7 +2208,6 @@ class RepositoryTest {
         `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
         `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
         `when`(mockDb.homeworkDao()).thenReturn(mock(HomeworkDao::class.java))
-        `when`(mockDb.guestTelemetryDao()).thenReturn(mock(GuestTelemetryDao::class.java))
         `when`(mockDb.notificationDao()).thenReturn(fakeNotificationDao)
 
         val fakeApi = FakeApiService()
@@ -2155,7 +2251,8 @@ class RepositoryTest {
                 category = "TEST",
                 timestamp = System.currentTimeMillis(),
                 isRead = false,
-                actionRoute = null
+                actionRoute = null,
+                userId = "st_1"
             )
         )
         fakeNotificationDao.insertNotification(
@@ -2169,7 +2266,8 @@ class RepositoryTest {
                 category = "TEST",
                 timestamp = System.currentTimeMillis(),
                 isRead = false,
-                actionRoute = null
+                actionRoute = null,
+                userId = "st_1"
             )
         )
         val mockDb = mock(AppDatabase::class.java)
@@ -2181,7 +2279,6 @@ class RepositoryTest {
         `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
         `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
         `when`(mockDb.homeworkDao()).thenReturn(mock(HomeworkDao::class.java))
-        `when`(mockDb.guestTelemetryDao()).thenReturn(mock(GuestTelemetryDao::class.java))
         `when`(mockDb.notificationDao()).thenReturn(fakeNotificationDao)
 
         val fakeApi = FakeApiService()
@@ -2223,7 +2320,6 @@ class RepositoryTest {
         `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
         `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
         `when`(mockDb.homeworkDao()).thenReturn(mock(HomeworkDao::class.java))
-        `when`(mockDb.guestTelemetryDao()).thenReturn(mock(GuestTelemetryDao::class.java))
         `when`(mockDb.notificationDao()).thenReturn(fakeNotificationDao)
 
         val fakeApi = FakeApiService()
@@ -2268,7 +2364,7 @@ class RepositoryTest {
         )
 
         val nonAllSubjects = hwListWithAll
-            .mapNotNull { it.subject?.trim() }
+            .map { it.subject.trim() }
             .filter { it.isNotBlank() && !it.equals("All", ignoreCase = true) }
             .distinct()
             .sorted()
@@ -2298,17 +2394,17 @@ class RepositoryTest {
         assertEquals(3, uniqueList.size)
 
         // Sort by Due Date
-        val sortedByDue = uniqueList.sortedBy { (it.dueDate ?: "").ifBlank { "9999" } }
+        val sortedByDue = uniqueList.sortedBy { it.dueDate.ifBlank { "9999" } }
         assertEquals("hw_3", sortedByDue[0].id)
         assertEquals("hw_1", sortedByDue[1].id)
         assertEquals("hw_2", sortedByDue[2].id)
 
         // Sort by Title
-        val sortedByTitle = uniqueList.sortedBy { (it.title ?: "").lowercase() }
+        val sortedByTitle = uniqueList.sortedBy { it.title.lowercase() }
         assertEquals("[Assignment] Algebra", sortedByTitle[0].title)
 
         // Sort by Subject
-        val sortedBySubject = uniqueList.sortedBy { (it.subject ?: "").lowercase() }
+        val sortedBySubject = uniqueList.sortedBy { it.subject.lowercase() }
         assertEquals("Biology", sortedBySubject[0].subject)
     }
 
@@ -2316,18 +2412,19 @@ class RepositoryTest {
     fun testSyncHomework_WithNullAndDoubleIdRemoteItems() = runBlocking {
         class FakeHwDao : HomeworkDao {
             val storedItems = mutableListOf<HomeworkEntity>()
-            override fun getAllHomeworkFlow(): Flow<List<HomeworkEntity>> = flowOf(storedItems)
-            override fun getHomeworkByClassFlow(classLevel: String): Flow<List<HomeworkEntity>> = flowOf(storedItems)
-            override suspend fun getHomeworkById(id: String): HomeworkEntity? = storedItems.find { it.id == id }
+            override fun getAllHomeworkFlow(userId: String): Flow<List<HomeworkEntity>> = flowOf(storedItems.filter { it.userId == userId })
+            override suspend fun getHomeworkById(userId: String, id: String): HomeworkEntity? = storedItems.find { it.userId == userId && it.id == id }
             override suspend fun insertHomework(items: List<HomeworkEntity>) {
-                storedItems.removeAll { existing -> items.any { it.id == existing.id } }
+                storedItems.removeAll { existing -> items.any { it.userId == existing.userId && it.id == existing.id } }
                 storedItems.addAll(items)
             }
             override suspend fun insertSingleHomework(item: HomeworkEntity) { storedItems.add(item) }
             override suspend fun updateHomework(item: HomeworkEntity) {}
-            override suspend fun deleteHomework(id: String) { storedItems.removeAll { it.id == id } }
+            override suspend fun deleteHomework(userId: String, id: String) { storedItems.removeAll { it.userId == userId && it.id == id } }
             override suspend fun purgeOldHomework(cutoffTimestamp: Long): Int = 0
+            override suspend fun clearNonDownloadedHomeworkForUser(userId: String) {}
             override suspend fun clearNonDownloadedHomework() {}
+            override suspend fun clearHomeworkForUser(userId: String) { storedItems.removeAll { it.userId == userId } }
             override suspend fun clearHomework() { storedItems.clear() }
         }
 
@@ -2343,7 +2440,6 @@ class RepositoryTest {
         `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
         `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
         `when`(mockDb.homeworkDao()).thenReturn(fakeHwDao)
-        `when`(mockDb.guestTelemetryDao()).thenReturn(mock(GuestTelemetryDao::class.java))
         `when`(mockDb.notificationDao()).thenReturn(mock(NotificationDao::class.java))
 
         val fakeApi = FakeApiService()
@@ -2377,19 +2473,18 @@ class RepositoryTest {
     @Test
     fun testHomeworkList_RecoversFromRoomSqliteExceptionGracefully() = runBlocking {
         class CrashingHwDao : HomeworkDao {
-            override fun getAllHomeworkFlow(): Flow<List<HomeworkEntity>> = kotlinx.coroutines.flow.flow {
+            override fun getAllHomeworkFlow(userId: String): Flow<List<HomeworkEntity>> = kotlinx.coroutines.flow.flow {
                 throw android.database.sqlite.SQLiteException("no such table: homework")
             }
-            override fun getHomeworkByClassFlow(classLevel: String): Flow<List<HomeworkEntity>> = kotlinx.coroutines.flow.flow {
-                throw android.database.sqlite.SQLiteException("no such table: homework")
-            }
-            override suspend fun getHomeworkById(id: String): HomeworkEntity? = null
+            override suspend fun getHomeworkById(userId: String, id: String): HomeworkEntity? = null
             override suspend fun insertHomework(items: List<HomeworkEntity>) {}
             override suspend fun insertSingleHomework(item: HomeworkEntity) {}
             override suspend fun updateHomework(item: HomeworkEntity) {}
-            override suspend fun deleteHomework(id: String) {}
+            override suspend fun deleteHomework(userId: String, id: String) {}
             override suspend fun purgeOldHomework(cutoffTimestamp: Long): Int = 0
+            override suspend fun clearNonDownloadedHomeworkForUser(userId: String) {}
             override suspend fun clearNonDownloadedHomework() {}
+            override suspend fun clearHomeworkForUser(userId: String) {}
             override suspend fun clearHomework() {}
         }
 
@@ -2404,8 +2499,7 @@ class RepositoryTest {
         `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
         `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
         `when`(mockDb.homeworkDao()).thenReturn(CrashingHwDao())
-        `when`(mockDb.guestTelemetryDao()).thenReturn(mock(GuestTelemetryDao::class.java))
-        `when`(mockDb.notificationDao()).thenReturn(mock(NotificationDao::class.java))
+        `when`(mockDb.notificationDao()).thenReturn(FakeNotificationDao())
 
         val repo = AppRepositoryImpl(mockDb, FakeApiService(), OkHttpClient())
         val viewModel = DashboardViewModel(repo)
@@ -2440,7 +2534,6 @@ class RepositoryTest {
         `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
         `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
         `when`(mockDb.homeworkDao()).thenReturn(mock(HomeworkDao::class.java))
-        `when`(mockDb.guestTelemetryDao()).thenReturn(mock(GuestTelemetryDao::class.java))
         `when`(mockDb.notificationDao()).thenReturn(mock(NotificationDao::class.java))
 
         val repo = AppRepositoryImpl(mockDb, FakeApiService(), OkHttpClient())
@@ -2473,7 +2566,6 @@ class RepositoryTest {
         `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
         `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
         `when`(mockDb.homeworkDao()).thenReturn(mock(HomeworkDao::class.java))
-        `when`(mockDb.guestTelemetryDao()).thenReturn(mock(GuestTelemetryDao::class.java))
         `when`(mockDb.notificationDao()).thenReturn(mock(NotificationDao::class.java))
 
         val repo = AppRepositoryImpl(mockDb, FakeApiService(), OkHttpClient())
@@ -2496,5 +2588,442 @@ class RepositoryTest {
         assertEquals(31, version?.latestVersionCode)
         assertEquals("3.1", version?.latestVersionName)
         assertEquals(7, version?.sessionLifetimeDays)
+    }
+
+    private fun createDoubtTestRepo(fakeApi: ApiService): Pair<AppRepositoryImpl, NotificationDao> {
+        val fakeUserDao = FakeUserDao()
+        runBlocking {
+            fakeUserDao.insertUser(
+                UserEntity(
+                    id = "student_doubt_1",
+                    name = "Test Student",
+                    email = "student@test.com",
+                    rollNo = "SP-01",
+                    classLevel = "Class 10",
+                    token = SecurityUtils.encrypt("test_jwt_token"),
+                    role = "student",
+                    loginTimestamp = System.currentTimeMillis()
+                )
+            )
+        }
+        val mockDb = mock(AppDatabase::class.java)
+        val notificationDao = mock(NotificationDao::class.java)
+        `when`(mockDb.userDao()).thenReturn(fakeUserDao)
+        `when`(mockDb.feeDao()).thenReturn(mock(FeeDao::class.java))
+        `when`(mockDb.resultDao()).thenReturn(mock(ResultDao::class.java))
+        `when`(mockDb.attendanceDao()).thenReturn(mock(AttendanceDao::class.java))
+        `when`(mockDb.studyMaterialDao()).thenReturn(mock(StudyMaterialDao::class.java))
+        `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
+        `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
+        `when`(mockDb.homeworkDao()).thenReturn(mock(HomeworkDao::class.java))
+        `when`(mockDb.notificationDao()).thenReturn(notificationDao)
+        return AppRepositoryImpl(mockDb, fakeApi, OkHttpClient()) to notificationDao
+    }
+
+    @Test
+    fun testSubmitDoubtMultipart_withoutAttachment_fallsBackToJsonOn400() = runBlocking {
+        var multipartCalled = false
+        var recordedJson: DoubtRequest? = null
+        val spyApi = object : FakeApiService() {
+            override suspend fun submitDoubt(token: String, request: DoubtRequest): SimpleMessageResponse {
+                recordedJson = request
+                return SimpleMessageResponse("Doubt registered successfully!")
+            }
+
+            override suspend fun submitDoubtMultipart(
+                token: String,
+                title: RequestBody,
+                subject: RequestBody,
+                message: RequestBody,
+                file: MultipartBody.Part?
+            ): SimpleMessageResponse {
+                multipartCalled = true
+                val body = """{"error":"Please fill all required fields"}"""
+                    .toResponseBody("application/json".toMediaType())
+                throw retrofit2.HttpException(retrofit2.Response.error<SimpleMessageResponse>(400, body))
+            }
+        }
+        val (repo, _) = createDoubtTestRepo(spyApi)
+        val mockContext = mock(android.content.Context::class.java)
+
+        val result = repo.submitDoubtMultipart(mockContext, "Convex Lens", "Physics", "What is focal length?", null)
+
+        assertNull("Expected HTTP 400 multipart to fall back to JSON cleanly: ${result.exceptionOrNull()?.message}", result.exceptionOrNull())
+        assertTrue(multipartCalled)
+        assertEquals("Convex Lens", recordedJson?.title)
+        assertEquals("Physics", recordedJson?.subject)
+        assertEquals("What is focal length?", recordedJson?.message)
+        assertNull(recordedJson?.fileName)
+        assertNull(recordedJson?.fileData)
+    }
+
+    @Test
+    fun testSubmitDoubtMultipart_blankOrSanitizedEmptyFields_failsValidationBeforeNetwork() = runBlocking {
+        var apiCalled = false
+        val spyApi = object : FakeApiService() {
+            override suspend fun submitDoubt(token: String, request: DoubtRequest): SimpleMessageResponse {
+                apiCalled = true
+                return SimpleMessageResponse("OK")
+            }
+
+            override suspend fun submitDoubtMultipart(
+                token: String,
+                title: RequestBody,
+                subject: RequestBody,
+                message: RequestBody,
+                file: MultipartBody.Part?
+            ): SimpleMessageResponse {
+                apiCalled = true
+                return SimpleMessageResponse("OK")
+            }
+        }
+        val (repo, _) = createDoubtTestRepo(spyApi)
+        val mockContext = mock(android.content.Context::class.java)
+
+        val result = repo.submitDoubtMultipart(mockContext, "   ", "Physics", "<script>bad</script>", null)
+
+        assertTrue(result.isFailure)
+        assertFalse("Blank/sanitized-to-blank input must fail before network", apiCalled)
+        assertTrue(result.exceptionOrNull()?.message?.contains("Please fill in", ignoreCase = true) == true)
+    }
+
+    @Test
+    fun testSubmitDoubtMultipart_withAttachment_fallsBackToJsonOn400() = runBlocking {
+        var multipartCalled = false
+        var fallbackJson: DoubtRequest? = null
+        val spyApi = object : FakeApiService() {
+            override suspend fun submitDoubt(token: String, request: DoubtRequest): SimpleMessageResponse {
+                fallbackJson = request
+                return SimpleMessageResponse("Doubt registered via JSON fallback!")
+            }
+
+            override suspend fun submitDoubtMultipart(
+                token: String,
+                title: RequestBody,
+                subject: RequestBody,
+                message: RequestBody,
+                file: MultipartBody.Part?
+            ): SimpleMessageResponse {
+                multipartCalled = true
+                val body = """{"error":"Please fill all required fields"}"""
+                    .toResponseBody("application/json".toMediaType())
+                throw retrofit2.HttpException(retrofit2.Response.error<SimpleMessageResponse>(400, body))
+            }
+        }
+        val (repo, _) = createDoubtTestRepo(spyApi)
+        val tempCacheDir = java.nio.file.Files.createTempDirectory("doubt_upload_test").toFile()
+        try {
+            val mockContext = mock(android.content.Context::class.java)
+            val mockResolver = mock(android.content.ContentResolver::class.java)
+            val mockUri = mock(android.net.Uri::class.java)
+            val sampleBytes = "fake-image-payload".toByteArray()
+            `when`(mockContext.cacheDir).thenReturn(tempCacheDir)
+            `when`(mockContext.contentResolver).thenReturn(mockResolver)
+            `when`(mockResolver.getType(mockUri)).thenReturn("application/pdf")
+            `when`(mockResolver.openInputStream(mockUri)).thenAnswer {
+                java.io.ByteArrayInputStream(sampleBytes)
+            }
+
+            val result = repo.submitDoubtMultipart(mockContext, "Mirror Formula", "Physics", "Need derivation", mockUri)
+
+            assertNull("Expected HTTP 400 multipart with file to fall back to JSON cleanly: ${result.exceptionOrNull()?.message}", result.exceptionOrNull())
+            assertTrue(multipartCalled)
+            assertEquals("Mirror Formula", fallbackJson?.title)
+            assertEquals(
+                java.util.Base64.getEncoder().encodeToString(sampleBytes),
+                fallbackJson?.fileData
+            )
+        } finally {
+            tempCacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testSubmitDoubtReplyMultipart_withoutAttachment_fallsBackToJsonOn400() = runBlocking {
+        var multipartCalled = false
+        var recordedReply: DoubtReplyRequest? = null
+        val spyApi = object : FakeApiService() {
+            override suspend fun submitDoubtReply(
+                token: String,
+                doubtId: String,
+                request: DoubtReplyRequest
+            ): SimpleMessageResponse {
+                recordedReply = request
+                return SimpleMessageResponse("Reply added!")
+            }
+
+            override suspend fun submitDoubtReplyMultipart(
+                token: String,
+                doubtId: String,
+                message: RequestBody,
+                file: MultipartBody.Part?
+            ): SimpleMessageResponse {
+                multipartCalled = true
+                val body = """{"error":"Please fill message"}"""
+                    .toResponseBody("application/json".toMediaType())
+                throw retrofit2.HttpException(retrofit2.Response.error<SimpleMessageResponse>(400, body))
+            }
+        }
+        val (repo, _) = createDoubtTestRepo(spyApi)
+        val mockContext = mock(android.content.Context::class.java)
+
+        val result = repo.submitDoubtReplyMultipart(mockContext, "doubt_1", "Here is my follow-up question", null)
+
+        assertNull("Expected HTTP 400 multipart reply to fall back to JSON cleanly: ${result.exceptionOrNull()?.message}", result.exceptionOrNull())
+        assertTrue(multipartCalled)
+        assertEquals("Here is my follow-up question", recordedReply?.message)
+    }
+
+    private fun createInMemorySharedPreferences(): android.content.SharedPreferences {
+        val store = mutableMapOf<String, Any?>()
+        return object : android.content.SharedPreferences {
+            override fun getAll(): MutableMap<String, *> = store.toMutableMap()
+            override fun getString(key: String?, defValue: String?): String? =
+                (store[key] as? String) ?: defValue
+            override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = defValues
+            override fun getInt(key: String?, defValue: Int): Int = (store[key] as? Int) ?: defValue
+            override fun getLong(key: String?, defValue: Long): Long = (store[key] as? Long) ?: defValue
+            override fun getFloat(key: String?, defValue: Float): Float = (store[key] as? Float) ?: defValue
+            override fun getBoolean(key: String?, defValue: Boolean): Boolean = (store[key] as? Boolean) ?: defValue
+            override fun contains(key: String?): Boolean = store.containsKey(key)
+            override fun registerOnSharedPreferenceChangeListener(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener?) {}
+            override fun unregisterOnSharedPreferenceChangeListener(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener?) {}
+            override fun edit(): android.content.SharedPreferences.Editor {
+                val pending = mutableMapOf<String, Any?>()
+                val removals = mutableSetOf<String>()
+                var clearAll = false
+                return object : android.content.SharedPreferences.Editor {
+                    override fun putString(key: String?, value: String?): android.content.SharedPreferences.Editor = apply {
+                        if (key != null) pending[key] = value
+                    }
+                    override fun putStringSet(key: String?, values: MutableSet<String>?): android.content.SharedPreferences.Editor = this
+                    override fun putInt(key: String?, value: Int): android.content.SharedPreferences.Editor = apply {
+                        if (key != null) pending[key] = value
+                    }
+                    override fun putLong(key: String?, value: Long): android.content.SharedPreferences.Editor = apply {
+                        if (key != null) pending[key] = value
+                    }
+                    override fun putFloat(key: String?, value: Float): android.content.SharedPreferences.Editor = this
+                    override fun putBoolean(key: String?, value: Boolean): android.content.SharedPreferences.Editor = this
+                    override fun remove(key: String?): android.content.SharedPreferences.Editor = apply {
+                        if (key != null) removals.add(key)
+                    }
+                    override fun clear(): android.content.SharedPreferences.Editor = apply { clearAll = true }
+                    override fun commit(): Boolean { apply(); return true }
+                    override fun apply() {
+                        if (clearAll) store.clear()
+                        removals.forEach { store.remove(it) }
+                        pending.forEach { (k, v) -> if (v == null) store.remove(k) else store[k] = v }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun testClearedAndDeletedNotifications_syncRemotelyAndNeverResurfaceAcrossRestart() = runBlocking {
+        val fakeUserDao = FakeUserDao()
+        fakeUserDao.insertUser(
+            UserEntity(
+                id = "st_notif_1",
+                name = "Student",
+                email = "student@test.com",
+                rollNo = "01",
+                classLevel = "Class 10",
+                token = SecurityUtils.encrypt("jwt_token"),
+                role = "student",
+                loginTimestamp = System.currentTimeMillis()
+            )
+        )
+        val fakeNotificationDao = FakeNotificationDao()
+        val mockDb = mock(AppDatabase::class.java)
+        `when`(mockDb.userDao()).thenReturn(fakeUserDao)
+        `when`(mockDb.feeDao()).thenReturn(mock(FeeDao::class.java))
+        `when`(mockDb.resultDao()).thenReturn(mock(ResultDao::class.java))
+        `when`(mockDb.attendanceDao()).thenReturn(mock(AttendanceDao::class.java))
+        `when`(mockDb.studyMaterialDao()).thenReturn(mock(StudyMaterialDao::class.java))
+        `when`(mockDb.quizDao()).thenReturn(mock(QuizDao::class.java))
+        `when`(mockDb.questionDao()).thenReturn(mock(QuestionDao::class.java))
+        `when`(mockDb.homeworkDao()).thenReturn(mock(HomeworkDao::class.java))
+        `when`(mockDb.notificationDao()).thenReturn(fakeNotificationDao)
+
+        val sharedPrefs = createInMemorySharedPreferences()
+        val mockContext = mock(android.content.Context::class.java)
+        `when`(mockContext.getSharedPreferences("sparking_notif_state_prefs", android.content.Context.MODE_PRIVATE))
+            .thenReturn(sharedPrefs)
+
+        val remoteReadCalls = mutableListOf<String>()
+        val remoteDeleteCalls = mutableListOf<String>()
+        var remoteClearCalls = 0
+        val staleServerItems = mutableListOf(
+            // Simulate Gson Double id ("501.0") and non-ISO SQLite timestamp ("2025-11-01 09:30:00")
+            RemoteNotificationItem(id = 501.0, recipientEmail = "student@test.com", type = "HOMEWORK", title = "Old HW", message = "Done", isRead = 0, isHidden = 0, createdAt = "2025-11-01 09:30:00"),
+            RemoteNotificationItem(id = 502.0, recipientEmail = "student@test.com", type = "FEE", title = "Old Fee", message = "Paid", isRead = 0, isHidden = 0, createdAt = "2025-11-02T10:00:00Z"),
+            RemoteNotificationItem(id = 503.0, recipientEmail = "student@test.com", type = "TEST", title = "Hidden", message = "Should skip", isRead = 0, isHidden = 1, createdAt = "2025-11-03T10:00:00Z")
+        )
+
+        val stubBackendApi = object : FakeApiService() {
+            override suspend fun getNotifications(token: String, page: Int?, limit: Int?, updatedAfter: String?): NotificationsListResponse {
+                // Intentionally ignore deletes/read mutations to test resilient client filtering too
+                return NotificationsListResponse(notifications = staleServerItems.toList(), unreadCount = staleServerItems.size)
+            }
+            override suspend fun markNotificationRead(token: String, id: String): SimpleMessageResponse {
+                remoteReadCalls.add(id)
+                return SimpleMessageResponse("Read")
+            }
+            override suspend fun deleteNotification(token: String, id: String): SimpleMessageResponse {
+                remoteDeleteCalls.add(id)
+                return SimpleMessageResponse("Deleted")
+            }
+            override suspend fun clearAllNotifications(token: String): SimpleMessageResponse {
+                remoteClearCalls++
+                return SimpleMessageResponse("Cleared")
+            }
+        }
+
+        val repo1 = AppRepositoryImpl(mockDb, stubBackendApi, OkHttpClient(), mockContext)
+        assertTrue(repo1.syncNotifications().isSuccess)
+        assertEquals(setOf("501", "502"), fakeNotificationDao.notifications.map { it.id }.toSet())
+
+        // Mark 501 read & re-sync -> stays read even if server still reports isRead = 0
+        repo1.markNotificationAsRead("501")
+        assertEquals(listOf("501"), remoteReadCalls)
+        assertTrue(repo1.syncNotifications().isSuccess)
+        assertTrue(fakeNotificationDao.notifications.first { it.id == "501" }.isRead)
+
+        // Delete 501 -> removed locally & remotely
+        repo1.deleteNotification("501")
+        assertEquals(listOf("501"), remoteDeleteCalls)
+        assertNull(fakeNotificationDao.notifications.find { it.id == "501" })
+
+        // Clear all -> clears local notifications & notifies server
+        repo1.clearAllNotifications()
+        assertEquals(1, remoteClearCalls)
+        assertTrue(fakeNotificationDao.notifications.isEmpty())
+
+        // Simulate cold app restart (new AppRepositoryImpl instance, empty sync cursors) with server still returning old items
+        val repoAfterRestart = AppRepositoryImpl(mockDb, stubBackendApi, OkHttpClient(), mockContext)
+        staleServerItems.add(
+            RemoteNotificationItem(id = 504.0, recipientEmail = "student@test.com", type = "ANNOUNCEMENT", title = "Pre-clear Broadcast", message = "Old", isRead = 0, isHidden = 0, createdAt = "2025-11-05T10:00:00Z")
+        )
+        val futureIso = java.time.Instant.ofEpochMilli(System.currentTimeMillis() + 60_000L).toString()
+        staleServerItems.add(
+            RemoteNotificationItem(id = 505.0, recipientEmail = "student@test.com", type = "QUIZ", title = "Brand New Quiz", message = "Starts soon", isRead = 0, isHidden = 0, createdAt = futureIso)
+        )
+
+        assertTrue(repoAfterRestart.syncNotifications().isSuccess)
+        assertEquals(
+            "Only genuinely new post-clear notifications should appear; old/cleared ones must never resurrect",
+            listOf("505"),
+            fakeNotificationDao.notifications.map { it.id }
+        )
+    }
+
+    @Test
+    fun testAdminStudyMaterialAndHomeworkMultipart_fallBackToJsonOn400() = runBlocking {
+        var materialMultipartCalled = false
+        var materialJsonRequest: UploadStudyMaterialRequest? = null
+        var homeworkMultipartCalled = false
+        var homeworkJsonRequest: CreateHomeworkRequest? = null
+
+        val spyApi = object : FakeApiService() {
+            override suspend fun uploadStudyMaterial(
+                token: String,
+                request: UploadStudyMaterialRequest
+            ): SimpleMessageResponse {
+                materialJsonRequest = request
+                return SimpleMessageResponse("Material uploaded via JSON fallback")
+            }
+
+            override suspend fun uploadStudyMaterialMultipart(
+                token: String,
+                title: RequestBody,
+                category: RequestBody,
+                classSelection: RequestBody,
+                subject: RequestBody,
+                fileSize: RequestBody,
+                allowedEmails: RequestBody?,
+                file: MultipartBody.Part
+            ): SimpleMessageResponse {
+                materialMultipartCalled = true
+                val body = """{"error":"Missing fields"}""".toResponseBody("application/json".toMediaType())
+                throw retrofit2.HttpException(retrofit2.Response.error<SimpleMessageResponse>(400, body))
+            }
+
+            override suspend fun createHomework(
+                token: String,
+                request: CreateHomeworkRequest
+            ): SimpleMessageResponse {
+                homeworkJsonRequest = request
+                return SimpleMessageResponse("Homework created via JSON fallback")
+            }
+
+            override suspend fun createHomeworkMultipart(
+                token: String,
+                classLevel: RequestBody,
+                subject: RequestBody,
+                topic: RequestBody?,
+                questionText: RequestBody?,
+                assignedDate: RequestBody,
+                file: MultipartBody.Part?
+            ): SimpleMessageResponse {
+                homeworkMultipartCalled = true
+                val body = """{"error":"Missing fields"}""".toResponseBody("application/json".toMediaType())
+                throw retrofit2.HttpException(retrofit2.Response.error<SimpleMessageResponse>(415, body))
+            }
+        }
+
+        val (repo, _) = createDoubtTestRepo(spyApi)
+        val tempCacheDir = java.nio.file.Files.createTempDirectory("admin_upload_fallback_test").toFile()
+        try {
+            val mockContext = mock(android.content.Context::class.java)
+            val mockResolver = mock(android.content.ContentResolver::class.java)
+            val mockUri = mock(android.net.Uri::class.java)
+            val samplePdf = "%PDF-1.4\nSample study notes".toByteArray()
+            `when`(mockContext.cacheDir).thenReturn(tempCacheDir)
+            `when`(mockContext.contentResolver).thenReturn(mockResolver)
+            `when`(mockResolver.getType(mockUri)).thenReturn("application/pdf")
+            `when`(mockResolver.openInputStream(mockUri)).thenAnswer {
+                java.io.ByteArrayInputStream(samplePdf)
+            }
+
+            val matRes = repo.uploadStudyMaterialMultipart(
+                context = mockContext,
+                title = "Electrostatics Notes",
+                category = "notes",
+                classSelection = "Class 12",
+                subject = "Physics",
+                fileSize = "12 KB",
+                fileUri = mockUri,
+                allowedEmails = null
+            )
+            assertNull("Study material upload should succeed via JSON fallback: ${matRes.exceptionOrNull()?.message}", matRes.exceptionOrNull())
+            assertTrue(materialMultipartCalled)
+            assertEquals("Electrostatics Notes", materialJsonRequest?.title)
+            assertEquals(java.util.Base64.getEncoder().encodeToString(samplePdf), materialJsonRequest?.fileData)
+
+            val hwRes = repo.uploadHomeworkMultipart(
+                context = mockContext,
+                title = "HW-1",
+                description = "Solve exercises 1-5",
+                subject = "Physics",
+                classLevel = "Class 12",
+                topic = "Gauss Law",
+                batch = null,
+                fileUri = mockUri,
+                fileName = "sheet.pdf",
+                fileType = "PDF",
+                dueDate = "2026-12-05",
+                maxMarks = 50
+            )
+            assertNull("Homework upload should succeed via JSON fallback: ${hwRes.exceptionOrNull()?.message}", hwRes.exceptionOrNull())
+            assertTrue(homeworkMultipartCalled)
+            assertEquals("Class 12", homeworkJsonRequest?.classLevel)
+            assertEquals("Physics", homeworkJsonRequest?.subject)
+            assertEquals("Gauss Law", homeworkJsonRequest?.topic)
+            assertEquals(java.util.Base64.getEncoder().encodeToString(samplePdf), homeworkJsonRequest?.imageData)
+        } finally {
+            tempCacheDir.deleteRecursively()
+        }
     }
 }

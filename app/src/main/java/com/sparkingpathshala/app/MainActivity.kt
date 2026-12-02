@@ -2,6 +2,8 @@ package com.sparkingpathshala.app
 
 import android.os.Build
 import android.view.WindowManager
+import androidx.core.content.edit
+import androidx.core.graphics.drawable.toDrawable
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
@@ -10,6 +12,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -30,8 +32,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.sparkingpathshala.app.ui.ViewModelFactory
+import com.sparkingpathshala.app.di.ViewModelFactory
+import com.sparkingpathshala.app.security.ScreenSecurityPolicy
 import com.sparkingpathshala.app.data.local.*
 import com.sparkingpathshala.app.ui.auth.AuthViewModel
 import com.sparkingpathshala.app.ui.auth.LoginScreen
@@ -44,11 +48,14 @@ import com.sparkingpathshala.app.ui.fees.FeesScreen
 import com.sparkingpathshala.app.ui.attendance.AttendanceScreen
 import com.sparkingpathshala.app.ui.material.StudyMaterialScreen
 import com.sparkingpathshala.app.ui.navigation.BottomBarScreen
+import com.sparkingpathshala.app.ui.navigation.NotificationNavigationTarget
 import com.sparkingpathshala.app.ui.navigation.Screen
 import com.sparkingpathshala.app.ui.ondemand.OnDemandScreen
 import com.sparkingpathshala.app.ui.results.ResultsScreen
+import com.sparkingpathshala.app.ui.theme.BrandPrimary
+import com.sparkingpathshala.app.ui.theme.LocalThemeIsDark
 import com.sparkingpathshala.app.ui.theme.SparkingPathshalaTheme
-import com.sparkingpathshala.app.ui.theme.PrimaryBlue
+import com.sparkingpathshala.app.ui.theme.ThemeMode
 import com.sparkingpathshala.app.ui.profile.ProfileScreen
 import com.sparkingpathshala.app.ui.admin.AdminRecordsScreen
 import com.sparkingpathshala.app.ui.admin.AdminStudyMaterialScreen
@@ -56,12 +63,11 @@ import com.sparkingpathshala.app.ui.admin.AdminApprovalsScreen
 import com.sparkingpathshala.app.ui.admin.AdminQuizzesScreen
 import com.sparkingpathshala.app.ui.admin.AdminStudentsScreen
 import com.sparkingpathshala.app.ui.admin.AdminEnquiriesScreen
+import com.sparkingpathshala.app.ui.admin.AdminHomeworkScreen
 import com.sparkingpathshala.app.ui.quiz.QuizListScreen
 import com.sparkingpathshala.app.ui.quiz.QuizPlayScreen
 import com.sparkingpathshala.app.ui.homework.HomeworkScreen
-import com.sparkingpathshala.app.ui.homework.AdminHomeworkScreen
 import com.sparkingpathshala.app.ui.notifications.NotificationCenterScreen
-import com.sparkingpathshala.app.ui.guests.AdminGuestUsersScreen
 
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
@@ -69,11 +75,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
-        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.WHITE))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.decorView.isForceDarkAllowed = false
         }
-        // Modern Android 15+ edge-to-edge configuration
+        // Android 15+ edge-to-edge configuration
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= 35) {
             window.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
@@ -92,14 +97,27 @@ class MainActivity : ComponentActivity() {
         val factory = ViewModelFactory(app.repository)
         
         setContent {
-            SparkingPathshalaTheme(darkTheme = false) {
+            val prefs = remember { getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE) }
+            var themeMode by remember { mutableStateOf(ThemeMode.readFromPrefs(prefs)) }
+            val systemDark = isSystemInDarkTheme()
+            val darkTheme = when (themeMode) {
+                ThemeMode.SYSTEM -> systemDark
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            LaunchedEffect(darkTheme) {
+                window.setBackgroundDrawable(
+                    (if (darkTheme) 0xFF090D16.toInt() else android.graphics.Color.WHITE).toDrawable()
+                )
+            }
+
+            SparkingPathshalaTheme(darkTheme = darkTheme) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.background
                 ) {
                     val navController = rememberNavController()
                     val context = androidx.compose.ui.platform.LocalContext.current
-                    val prefs = remember { context.getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE) }
                     val initialHasUser = remember { prefs.getBoolean("is_logged_in", false) }
 
                     var showSplash by remember { mutableStateOf(true) }
@@ -108,45 +126,29 @@ class MainActivity : ComponentActivity() {
                         showSplash = false
                     }
                     
-                    // Screenshot / screen capture prevention for sensitive data screens
-                    DisposableEffect(navController) {
-                        val listener = androidx.navigation.NavController.OnDestinationChangedListener { _, destination, _ ->
-                            val activity = context as? android.app.Activity
-                            val window = activity?.window
-                            if (window != null) {
-                                val sensitiveRoutes = listOf(
-                                    Screen.Fees.route,
-                                    Screen.AdminApprovals.route,
-                                    Screen.AdminStudents.route,
-                                    Screen.AdminRecords.route,
-                                    Screen.AdminQuizzes.route,
-                                    Screen.AdminStudyMaterial.route,
-                                    Screen.AdminEnquiries.route
-                                )
-                                val isSensitive = sensitiveRoutes.any { route -> 
-                                    destination.route?.contains(route) == true 
-                                }
-                                if (isSensitive) {
-                                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-                                } else {
-                                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-                                }
-                            }
-                        }
-                        navController.addOnDestinationChangedListener(listener)
-                        onDispose {
-                            navController.removeOnDestinationChangedListener(listener)
-                        }
-                    }
-                    
                     val authViewModel: AuthViewModel = viewModel(factory = factory)
                     val dashboardViewModel: DashboardViewModel = viewModel(factory = factory)
                     val currentUser by authViewModel.currentUser.collectAsState()
+                    var currentTab by remember { mutableStateOf(BottomBarScreen.HOME) }
+                    val navBackStackEntry by navController.currentBackStackEntryAsState()
+                    val activeRoute = navBackStackEntry?.destination?.route
+
+                    // Screenshot / screen capture & Android 14+ accessibility scraping guard
+                    LaunchedEffect(activeRoute, currentTab, currentUser?.role) {
+                        val activity = context as? android.app.Activity
+                        val isAdminUser = currentUser.isAdmin()
+                        val effectiveRoute = if (showSplash) null else activeRoute
+                        ScreenSecurityPolicy.applyToWindow(
+                            window = activity?.window,
+                            flagSecure = ScreenSecurityPolicy.requiresFlagSecure(effectiveRoute, currentTab, isAdminUser),
+                            accessibilitySensitive = ScreenSecurityPolicy.requiresAccessibilityDataSensitive(effectiveRoute, currentTab, isAdminUser)
+                        )
+                    }
 
                     // Route state checker: redirect authenticated users away from Login/Signup and handle logout
                     LaunchedEffect(currentUser) {
                         if (currentUser != null) {
-                            prefs.edit().putBoolean("is_logged_in", true).apply()
+                            prefs.edit { putBoolean("is_logged_in", true) }
                             val currentRoute = navController.currentDestination?.route
                             if (currentRoute == Screen.Login.route || currentRoute == Screen.Signup.route) {
                                 navController.navigate(Screen.Dashboard.route) {
@@ -154,7 +156,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         } else {
-                            prefs.edit().putBoolean("is_logged_in", false).apply()
+                            currentTab = BottomBarScreen.HOME
+                            prefs.edit { putBoolean("is_logged_in", false) }
                             val currentRoute = navController.currentDestination?.route
                             if (currentRoute != null && currentRoute != Screen.Login.route && currentRoute != Screen.Signup.route) {
                                 navController.navigate(Screen.Login.route) {
@@ -164,15 +167,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // Centralized 401 Session Expiration listener & Crash Recovery Notification
+                    // Centralized 401 Session Expiration listener
                     LaunchedEffect(Unit) {
-                        if (intent.getBooleanExtra("recovered_from_crash", false)) {
-                            android.widget.Toast.makeText(
-                                context,
-                                "Session restored safely.",
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
-                        }
                         com.sparkingpathshala.app.core.AuthSessionManager.sessionExpiredEvent.collect {
                             android.widget.Toast.makeText(
                                 context,
@@ -185,6 +181,16 @@ class MainActivity : ComponentActivity() {
                                     popUpTo(0) { inclusive = true }
                                 }
                             }
+                        }
+                    }
+
+                    // Play Integrity remediation dialog observer (GET_INTEGRITY / GET_LICENSED)
+                    LaunchedEffect(Unit) {
+                        com.sparkingpathshala.app.security.PlayIntegrityManager.remediationEvents.collect { req ->
+                            com.sparkingpathshala.app.security.PlayIntegrityManager.launchRemediationDialog(
+                                activity = this@MainActivity,
+                                request = req
+                            )
                         }
                     }
 
@@ -233,8 +239,6 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         composable(Screen.Dashboard.route) {
-                            var currentTab by remember { mutableStateOf(BottomBarScreen.HOME) }
-                            
                             LaunchedEffect(Unit) {
                                 dashboardViewModel.checkAppVersion(com.sparkingpathshala.app.BuildConfig.VERSION_CODE)
                             }
@@ -251,7 +255,6 @@ class MainActivity : ComponentActivity() {
                                 onNavigateToHomework = { currentTab = BottomBarScreen.HOMEWORK },
                                 onNavigateToAdminHomework = { navController.navigate(Screen.AdminHomework.route) },
                                 onNavigateToNotifications = { navController.navigate(Screen.Notifications.route) },
-                                onNavigateToAdminGuests = { navController.navigate(Screen.AdminGuests.route) },
                                 onNavigateToDownloads = { navController.navigate(Screen.Downloads.route) },
                                 onLogout = { authViewModel.logout() },
                                 onNavigateToAdminRecords = { tabIndex -> navController.navigate(Screen.AdminRecords.createRoute(tabIndex)) },
@@ -281,7 +284,6 @@ class MainActivity : ComponentActivity() {
                                             onNavigateToHomework = { currentTab = BottomBarScreen.HOMEWORK },
                                             onNavigateToAdminHomework = { navController.navigate(Screen.AdminHomework.route) },
                                             onNavigateToNotifications = { navController.navigate(Screen.Notifications.route) },
-                                            onNavigateToAdminGuests = { navController.navigate(Screen.AdminGuests.route) },
                                             onNavigateToDownloads = { navController.navigate(Screen.Downloads.route) },
                                             onLogout = { authViewModel.logout() },
                                             onDeleteAccount = {
@@ -361,6 +363,11 @@ class MainActivity : ComponentActivity() {
                                         BottomBarScreen.PROFILE -> ProfileScreen(
                                             viewModel = dashboardViewModel,
                                             paddingValues = paddingValues,
+                                            themeMode = themeMode,
+                                            onThemeModeChange = { updated ->
+                                                themeMode = updated
+                                                ThemeMode.saveToPrefs(prefs, updated)
+                                            },
                                             onOpenDrawer = onOpenDrawer,
                                             onNavigateToLogin = {
                                                 authViewModel.logout {
@@ -609,26 +616,28 @@ class MainActivity : ComponentActivity() {
                                 viewModel = dashboardViewModel,
                                 onNavigateBack = { navController.popBackStack() },
                                 onNavigateToRoute = { route ->
-                                    try {
-                                        navController.navigate(route)
-                                    } catch (e: Exception) {
-                                        // Ignore or fallback if dynamic notification route is unrecognized
+                                    when (val target = Screen.resolveNotificationTarget(route)) {
+                                        is NotificationNavigationTarget.NavRoute -> {
+                                            navController.navigate(target.route) {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                        is NotificationNavigationTarget.DashboardTab -> {
+                                            currentTab = target.tab
+                                            val returnedToDashboard = navController.popBackStack(
+                                                Screen.Dashboard.route,
+                                                inclusive = false
+                                            )
+                                            if (!returnedToDashboard) {
+                                                navController.navigate(Screen.Dashboard.route) {
+                                                    popUpTo(0) { inclusive = true }
+                                                    launchSingleTop = true
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             )
-                        }
-
-                        composable(Screen.AdminGuests.route) {
-                            if (currentUser.isAdmin()) {
-                                AdminGuestUsersScreen(
-                                    viewModel = dashboardViewModel,
-                                    onNavigateBack = { navController.popBackStack() }
-                                )
-                            } else {
-                                LaunchedEffect(Unit) {
-                                    navController.navigate(Screen.Dashboard.route) { popUpTo(0) { inclusive = true } }
-                                }
-                            }
                         }
 
                         composable(Screen.Downloads.route) {
@@ -703,18 +712,29 @@ fun SparkingSplashScreen(modifier: Modifier = Modifier) {
         label = "ContentAlpha"
     )
 
+    val isDark = LocalThemeIsDark.current
+    val backgroundBrush = if (isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFF090D16),
+                Color(0xFF0F172A),
+                Color(0xFF111827)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFFFFFFFF),
+                Color(0xFFF8FAFC),
+                Color(0xFFF1F5F9)
+            )
+        )
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFFFFFFFF),
-                        Color(0xFFF8FAFC),
-                        Color(0xFFF1F5F9)
-                    )
-                )
-            ),
+            .background(backgroundBrush),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -726,7 +746,6 @@ fun SparkingSplashScreen(modifier: Modifier = Modifier) {
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.size(160.dp)
             ) {
-                // Radiant Glowing Halo Pulse
                 Box(
                     modifier = Modifier
                         .size(140.dp)
@@ -737,13 +756,12 @@ fun SparkingSplashScreen(modifier: Modifier = Modifier) {
                         }
                         .background(
                             Brush.radialGradient(
-                                colors = listOf(PrimaryBlue.copy(alpha = 0.40f), Color.Transparent)
+                                colors = listOf(BrandPrimary.copy(alpha = 0.40f), Color.Transparent)
                             ),
                             shape = CircleShape
                         )
                 )
 
-                // Elevated Squircle Icon Container
                 Surface(
                     modifier = Modifier
                         .size(108.dp)
@@ -759,7 +777,7 @@ fun SparkingSplashScreen(modifier: Modifier = Modifier) {
                         1.5.dp,
                         Brush.linearGradient(
                             listOf(
-                                PrimaryBlue.copy(alpha = 0.35f),
+                                BrandPrimary.copy(alpha = 0.35f),
                                 Color(0xFFF59E0B).copy(alpha = 0.30f)
                             )
                         )
@@ -772,7 +790,7 @@ fun SparkingSplashScreen(modifier: Modifier = Modifier) {
                             .padding(14.dp)
                     ) {
                         Image(
-                            painter = painterResource(id = R.drawable.ic_launcher),
+                            painter = painterResource(id = R.drawable.brand_logo),
                             contentDescription = "Sparking Pathshala Logo",
                             modifier = Modifier.fillMaxSize()
                         )
@@ -790,7 +808,7 @@ fun SparkingSplashScreen(modifier: Modifier = Modifier) {
                     text = "Sparking Pathshala",
                     fontSize = 26.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = Color(0xFF0F172A),
+                    color = MaterialTheme.colorScheme.onBackground,
                     letterSpacing = 0.3.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
@@ -799,14 +817,14 @@ fun SparkingSplashScreen(modifier: Modifier = Modifier) {
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = PrimaryBlue.copy(alpha = 0.08f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, PrimaryBlue.copy(alpha = 0.15f))
+                    color = BrandPrimary.copy(alpha = 0.08f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, BrandPrimary.copy(alpha = 0.15f))
                 ) {
                     Text(
                         text = "Igniting Minds • Empowering Future",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = PrimaryBlue,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
@@ -814,29 +832,27 @@ fun SparkingSplashScreen(modifier: Modifier = Modifier) {
 
                 Spacer(modifier = Modifier.height(40.dp))
 
-                // Modern Pill Progress
                 Box(
                     modifier = Modifier
                         .width(112.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0xFFE2E8F0))
+                        .background(MaterialTheme.colorScheme.outline)
                 ) {
                     LinearProgressIndicator(
                         modifier = Modifier.fillMaxSize(),
-                        color = PrimaryBlue,
-                        trackColor = Color(0xFFE2E8F0)
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.outline
                     )
                 }
             }
         }
 
-        // Subtitle bottom footer
         Text(
             text = "Excellence in Learning",
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
-            color = Color(0xFF94A3B8),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 36.dp)

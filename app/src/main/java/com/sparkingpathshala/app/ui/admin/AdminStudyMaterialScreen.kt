@@ -39,8 +39,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
 import com.sparkingpathshala.app.ui.common.EmptyStateView
-import com.sparkingpathshala.app.ui.theme.PrimaryBlue
-import com.sparkingpathshala.app.ui.theme.SecondaryGold
+import com.sparkingpathshala.app.ui.theme.BrandAccent
+import com.sparkingpathshala.app.ui.theme.BrandPrimary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,7 +83,6 @@ fun AdminStudyMaterialScreen(
     var selectedFileUri by remember { mutableStateOf<Uri?>(null) }
     var selectedFileName by remember { mutableStateOf("") }
     var selectedFileSizeStr by remember { mutableStateOf("") }
-    var base64Data by remember { mutableStateOf("") }
 
     var isUploading by remember { mutableStateOf(false) }
 
@@ -95,15 +94,18 @@ fun AdminStudyMaterialScreen(
     var expandedClass by remember { mutableStateOf(false) }
     var expandedSubject by remember { mutableStateOf(false) }
 
-    // Helper to get file details
+    // Resolve lightweight file metadata only; binary payload streams directly via MultipartBody.Part on upload
     fun getFileDetails(uri: Uri) {
         selectedFileName = com.sparkingpathshala.app.utils.FileUtils.getUriFileName(context, uri)
         val sizeMb = com.sparkingpathshala.app.utils.FileUtils.getFileSizeMB(context, uri)
         selectedFileSizeStr = String.format(java.util.Locale.US, "%.2f MB", sizeMb)
-        
-        scope.launch {
-            val res = com.sparkingpathshala.app.utils.FileUtils.readUriToBase64(context, uri, "data:application/pdf;base64,")
-            res.onSuccess { pair -> base64Data = pair.second }
+        if (sizeMb > com.sparkingpathshala.app.utils.FileUtils.MAX_FILE_SIZE_MB) {
+            scope.launch {
+                snackbarHostState.showSnackbar("Selected file exceeds ${com.sparkingpathshala.app.utils.FileUtils.MAX_FILE_SIZE_MB.toInt()} MB limit.")
+            }
+            selectedFileUri = null
+            selectedFileName = ""
+            selectedFileSizeStr = ""
         }
     }
 
@@ -169,7 +171,7 @@ fun AdminStudyMaterialScreen(
                         Button(
                             onClick = { activeTab = "upload" },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (activeTab == "upload") SecondaryGold else Color.Transparent,
+                                containerColor = if (activeTab == "upload") BrandAccent else Color.Transparent,
                                 contentColor = if (activeTab == "upload") Color.Black else Color.White
                             ),
                             shape = RoundedCornerShape(20.dp),
@@ -183,7 +185,7 @@ fun AdminStudyMaterialScreen(
                         Button(
                             onClick = { activeTab = "manage" },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (activeTab == "manage") SecondaryGold else Color.Transparent,
+                                containerColor = if (activeTab == "manage") BrandAccent else Color.Transparent,
                                 contentColor = if (activeTab == "manage") Color.Black else Color.White
                             ),
                             shape = RoundedCornerShape(20.dp),
@@ -221,7 +223,7 @@ fun AdminStudyMaterialScreen(
                                     unfocusedTextColor = Color.White,
                                     focusedContainerColor = Color(0xFF16161B),
                                     unfocusedContainerColor = Color(0xFF16161B),
-                                    focusedBorderColor = SecondaryGold,
+                                    focusedBorderColor = BrandAccent,
                                     unfocusedBorderColor = Color.Gray.copy(alpha = 0.3f)
                                 )
                             )
@@ -240,14 +242,14 @@ fun AdminStudyMaterialScreen(
                                         value = categories.find { it.first == category }?.second ?: "Select Category",
                                         onValueChange = {},
                                         readOnly = true,
-                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = SecondaryGold) },
+                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = BrandAccent) },
                                         modifier = Modifier.fillMaxWidth().clickable { expandedCategory = true },
                                         enabled = false,
                                         colors = OutlinedTextFieldDefaults.colors(
                                             disabledTextColor = Color.White,
                                             disabledContainerColor = Color(0xFF16161B),
                                             disabledBorderColor = Color.Gray.copy(alpha = 0.3f),
-                                            disabledTrailingIconColor = SecondaryGold
+                                            disabledTrailingIconColor = BrandAccent
                                         ),
                                         shape = RoundedCornerShape(12.dp)
                                     )
@@ -277,14 +279,14 @@ fun AdminStudyMaterialScreen(
                                         value = classSelection,
                                         onValueChange = {},
                                         readOnly = true,
-                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = SecondaryGold) },
+                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = BrandAccent) },
                                         modifier = Modifier.fillMaxWidth(),
                                         enabled = false,
                                         colors = OutlinedTextFieldDefaults.colors(
                                             disabledTextColor = Color.White,
                                             disabledContainerColor = Color(0xFF16161B),
                                             disabledBorderColor = Color.Gray.copy(alpha = 0.3f),
-                                            disabledTrailingIconColor = SecondaryGold
+                                            disabledTrailingIconColor = BrandAccent
                                         ),
                                         shape = RoundedCornerShape(12.dp)
                                     )
@@ -316,14 +318,14 @@ fun AdminStudyMaterialScreen(
                                     value = if (subject.isEmpty()) "Select Subject" else subject,
                                     onValueChange = {},
                                     readOnly = true,
-                                    trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = SecondaryGold) },
+                                    trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = BrandAccent) },
                                     modifier = Modifier.fillMaxWidth(),
                                     enabled = false,
                                     colors = OutlinedTextFieldDefaults.colors(
                                         disabledTextColor = Color.White,
                                         disabledContainerColor = Color(0xFF16161B),
                                         disabledBorderColor = Color.Gray.copy(alpha = 0.3f),
-                                        disabledTrailingIconColor = SecondaryGold
+                                        disabledTrailingIconColor = BrandAccent
                                     ),
                                     shape = RoundedCornerShape(12.dp)
                                 )
@@ -358,7 +360,7 @@ fun AdminStudyMaterialScreen(
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedTextColor = Color.White,
                                     unfocusedTextColor = Color.White,
-                                    focusedBorderColor = SecondaryGold,
+                                    focusedBorderColor = BrandAccent,
                                     unfocusedBorderColor = Color.Gray.copy(alpha = 0.3f),
                                     focusedContainerColor = Color(0xFF16161B),
                                     unfocusedContainerColor = Color(0xFF16161B)
@@ -381,14 +383,14 @@ fun AdminStudyMaterialScreen(
                                         value = "Select student from $classSelection",
                                         onValueChange = {},
                                         readOnly = true,
-                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = SecondaryGold) },
+                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = BrandAccent) },
                                         modifier = Modifier.fillMaxWidth().clickable { expandedStudentDropdown = true },
                                         enabled = false,
                                         colors = OutlinedTextFieldDefaults.colors(
                                             disabledTextColor = Color.White,
                                             disabledContainerColor = Color(0xFF16161B),
                                             disabledBorderColor = Color.Gray.copy(alpha = 0.3f),
-                                            disabledTrailingIconColor = SecondaryGold
+                                            disabledTrailingIconColor = BrandAccent
                                         ),
                                         shape = RoundedCornerShape(12.dp)
                                     )
@@ -427,7 +429,7 @@ fun AdminStudyMaterialScreen(
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedTextColor = Color.White,
                                         unfocusedTextColor = Color.White,
-                                        focusedBorderColor = SecondaryGold,
+                                        focusedBorderColor = BrandAccent,
                                         unfocusedBorderColor = Color.Gray.copy(alpha = 0.3f),
                                         focusedContainerColor = Color(0xFF16161B),
                                         unfocusedContainerColor = Color(0xFF16161B)
@@ -483,8 +485,8 @@ fun AdminStudyMaterialScreen(
                                     if (selectedFileUri != null) {
                                         IconButton(onClick = {
                                             selectedFileUri = null
-                                            base64Data = ""
                                             selectedFileName = ""
+                                            selectedFileSizeStr = ""
                                         }) {
                                             Icon(Icons.Default.Clear, contentDescription = "Clear file", tint = Color.Red)
                                         }
@@ -497,7 +499,7 @@ fun AdminStudyMaterialScreen(
 
                         if (isUploading) {
                             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(color = SecondaryGold)
+                                CircularProgressIndicator(color = BrandAccent)
                             }
                         } else {
                             Button(
@@ -514,19 +516,20 @@ fun AdminStudyMaterialScreen(
                                         scope.launch { snackbarHostState.showSnackbar("Please select a specific Class (Class 1 to 12) for Premium Material.") }
                                         return@Button
                                     }
-                                    if (base64Data.isBlank()) {
+                                    val fileUri = selectedFileUri
+                                    if (fileUri == null) {
                                         scope.launch { snackbarHostState.showSnackbar("Please attach a file (PDF or image).") }
                                         return@Button
                                     }
                                     isUploading = true
-                                    viewModel.uploadStudyMaterial(
+                                    viewModel.uploadStudyMaterialMultipart(
+                                        context = context,
                                         title = title.trim(),
                                         category = category,
                                         classSelection = classSelection,
                                         subject = subject.trim(),
-                                        fileName = selectedFileName,
                                         fileSize = selectedFileSizeStr,
-                                        fileData = base64Data,
+                                        fileUri = fileUri,
                                         allowedEmails = if (category == "premium-material") allowedEmailsInput.trim() else null
                                     ) { result ->
                                         isUploading = false
@@ -534,8 +537,8 @@ fun AdminStudyMaterialScreen(
                                             scope.launch { snackbarHostState.showSnackbar("Material uploaded successfully!") }
                                             title = ""
                                             selectedFileUri = null
-                                            base64Data = ""
                                             selectedFileName = ""
+                                            selectedFileSizeStr = ""
                                             allowedEmailsInput = ""
                                             viewModel.syncAll()
                                         } else {
@@ -544,7 +547,7 @@ fun AdminStudyMaterialScreen(
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = SecondaryGold,
+                                    containerColor = BrandAccent,
                                     contentColor = Color.Black
                                 ),
                                 shape = RoundedCornerShape(24.dp),
@@ -625,7 +628,7 @@ fun AdminStudyMaterialScreen(
                                     },
                                     label = { Text(catName, fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = if (catKey == "premium-material") SecondaryGold else PrimaryBlue,
+                                        selectedContainerColor = if (catKey == "premium-material") BrandAccent else BrandPrimary,
                                         selectedLabelColor = if (catKey == "premium-material") Color.Black else Color.White,
                                         containerColor = Color(0xFF16161B),
                                         labelColor = Color.White
@@ -633,7 +636,7 @@ fun AdminStudyMaterialScreen(
                                     border = FilterChipDefaults.filterChipBorder(
                                         enabled = true,
                                         selected = isSelected,
-                                        borderColor = if (catKey == "premium-material") SecondaryGold.copy(alpha = 0.5f) else Color.Gray.copy(alpha = 0.3f)
+                                        borderColor = if (catKey == "premium-material") BrandAccent.copy(alpha = 0.5f) else Color.Gray.copy(alpha = 0.3f)
                                     )
                                 )
                             }
@@ -654,7 +657,7 @@ fun AdminStudyMaterialScreen(
                                     },
                                     label = { Text(cls, fontSize = 11.sp) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = SecondaryGold,
+                                        selectedContainerColor = BrandAccent,
                                         selectedLabelColor = Color.Black,
                                         containerColor = Color(0xFF16161B),
                                         labelColor = Color.LightGray
@@ -694,7 +697,7 @@ fun AdminStudyMaterialScreen(
                                     unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                                     focusedContainerColor = MaterialTheme.colorScheme.surface,
                                     unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                                    focusedBorderColor = PrimaryBlue,
+                                    focusedBorderColor = BrandPrimary,
                                     unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                                 )
                             )
@@ -708,7 +711,7 @@ fun AdminStudyMaterialScreen(
                                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                     modifier = Modifier.height(46.dp)
                                 ) {
-                                    Icon(Icons.Default.FilterList, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.FilterList, contentDescription = null, tint = BrandPrimary, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(selectedSortOption, fontSize = 11.sp, maxLines = 1)
                                 }
@@ -756,7 +759,7 @@ fun AdminStudyMaterialScreen(
                                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                         border = androidx.compose.foundation.BorderStroke(
                                             1.dp,
-                                            if (isPremium) SecondaryGold.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                            if (isPremium) BrandAccent.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                                         )
                                     ) {
                                         Row(
@@ -771,13 +774,13 @@ fun AdminStudyMaterialScreen(
                                                 ) {
                                                     Surface(
                                                         shape = RoundedCornerShape(4.dp),
-                                                        color = if (isPremium) SecondaryGold else Color(0xFF2C2C35)
+                                                        color = if (isPremium) BrandAccent else Color(0xFF2C2C35)
                                                     ) {
                                                         Text(
                                                             text = if (isPremium) "PREMIUM" else material.category.uppercase(),
                                                             fontSize = 10.sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = if (isPremium) Color.Black else SecondaryGold,
+                                                            color = if (isPremium) Color.Black else BrandAccent,
                                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                         )
                                                     }
@@ -802,7 +805,7 @@ fun AdminStudyMaterialScreen(
                                                     text = material.title,
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = 15.sp,
-                                                    color = Color.White
+                                                    color = MaterialTheme.colorScheme.onSurface
                                                 )
                                                 Spacer(modifier = Modifier.height(3.dp))
                                                 Text(
@@ -815,7 +818,7 @@ fun AdminStudyMaterialScreen(
                                                     Text(
                                                         text = "Student Access: ${material.allowedEmails}",
                                                         fontSize = 11.sp,
-                                                        color = SecondaryGold,
+                                                        color = BrandAccent,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
@@ -831,7 +834,7 @@ fun AdminStudyMaterialScreen(
                                                 IconButton(
                                                     onClick = { materialToEdit = material }
                                                 ) {
-                                                    Icon(Icons.Default.Edit, contentDescription = "Edit Material", tint = SecondaryGold, modifier = Modifier.size(20.dp))
+                                                    Icon(Icons.Default.Edit, contentDescription = "Edit Material", tint = BrandAccent, modifier = Modifier.size(20.dp))
                                                 }
 
                                                 // Toggle Visibility
@@ -1229,7 +1232,7 @@ fun EditMaterialDialog(
                         onSave(editTitle.trim(), editCategory, editClass, editSubject.trim(), editStatus, editAllowedEmails.trim())
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = SecondaryGold, contentColor = Color.Black)
+                colors = ButtonDefaults.buttonColors(containerColor = BrandAccent, contentColor = Color.Black)
             ) {
                 Text("Save Changes", fontWeight = FontWeight.Bold)
             }

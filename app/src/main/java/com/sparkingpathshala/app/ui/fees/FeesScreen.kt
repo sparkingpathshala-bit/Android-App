@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Environment
 import android.widget.Toast
+import androidx.core.net.toUri
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,6 +32,11 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.common.BitMatrix
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.sparkingpathshala.app.data.local.FeeEntity
 import com.sparkingpathshala.app.data.remote.TransactionResponse
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
@@ -73,40 +79,57 @@ fun getStatusColors(status: String): StatusColor {
     }
 }
 
+internal fun encodeUpiQrMatrix(upiUri: String): BitMatrix? {
+    if (upiUri.isBlank()) return null
+    return try {
+        val hints = mapOf(
+            EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
+            EncodeHintType.MARGIN to 1,
+            EncodeHintType.CHARACTER_SET to "UTF-8"
+        )
+        QRCodeWriter().encode(upiUri, BarcodeFormat.QR_CODE, 0, 0, hints)
+    } catch (_: Exception) {
+        null
+    }
+}
+
 @Composable
 fun UpiQrCode(upiUri: String, modifier: Modifier = Modifier) {
+    val qrMatrix = remember(upiUri) { encodeUpiQrMatrix(upiUri) }
     Surface(
         modifier = modifier
             .size(180.dp)
-            .border(2.dp, SecondaryGold, RoundedCornerShape(12.dp))
+            .border(2.dp, BrandAccent, RoundedCornerShape(12.dp))
             .padding(8.dp),
         shape = RoundedCornerShape(12.dp),
         color = Color.White
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val size = this.size.width
-            val cellSize = size / 21f // 21x21 grid
-            
-            fun drawFinder(r: Int, c: Int) {
-                drawRect(color = Color.Black, topLeft = Offset(c * cellSize, r * cellSize), size = Size(cellSize * 7, cellSize * 7))
-                drawRect(color = Color.White, topLeft = Offset((c + 1) * cellSize, (r + 1) * cellSize), size = Size(cellSize * 5, cellSize * 5))
-                drawRect(color = Color.Black, topLeft = Offset((c + 2) * cellSize, (r + 2) * cellSize), size = Size(cellSize * 3, cellSize * 3))
+        if (qrMatrix == null) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "QR unavailable.\nUse Pay via UPI App below.",
+                    fontSize = 11.sp,
+                    color = Color.DarkGray,
+                    textAlign = TextAlign.Center
+                )
             }
-
-            drawFinder(0, 0)
-            drawFinder(0, 14)
-            drawFinder(14, 0)
-
-            val seed = upiUri.hashCode().toLong()
-            val rand = java.util.Random(seed)
-            for (i in 0 until 21) {
-                for (j in 0 until 21) {
-                    val isFinder = (i < 8 && j < 8) || (i < 8 && j >= 13) || (i >= 13 && j < 8)
-                    if (!isFinder) {
-                        val isTiming = (i == 6 && j % 2 == 0) || (j == 6 && i % 2 == 0)
-                        val isBlack = isTiming || (rand.nextFloat() > 0.45f)
-                        if (isBlack) {
-                            drawRect(color = Color.Black, topLeft = Offset(j * cellSize, i * cellSize), size = Size(cellSize, cellSize))
+        } else {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val matrixWidth = qrMatrix.width.coerceAtLeast(1)
+                val matrixHeight = qrMatrix.height.coerceAtLeast(1)
+                val cellWidth = size.width / matrixWidth
+                val cellHeight = size.height / matrixHeight
+                for (y in 0 until matrixHeight) {
+                    for (x in 0 until matrixWidth) {
+                        if (qrMatrix.get(x, y)) {
+                            drawRect(
+                                color = Color.Black,
+                                topLeft = Offset(x * cellWidth, y * cellHeight),
+                                size = Size(cellWidth + 0.5f, cellHeight + 0.5f)
+                            )
                         }
                     }
                 }
@@ -121,8 +144,10 @@ fun FeesScreen(
     viewModel: DashboardViewModel,
     onBack: () -> Unit
 ) {
+    com.sparkingpathshala.app.security.SensitiveAccessibilityGuard()
     val fees by viewModel.fees.collectAsState()
     val currentUser by viewModel.user.collectAsState()
+    val upiConfig by viewModel.institutionUpiConfig.collectAsState()
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
@@ -257,7 +282,13 @@ fun FeesScreen(
     val totalOutstanding = carryOverDues + selectedMonthOutstanding
     val shouldShowScanner = selectedMonthData.status != "Paid" && selectedMonthData.status != "Adjusted / Waiver" && totalOutstanding > 0.0
 
-    val upiUri = "upi://pay?pa=8800765201@ybl&pn=${Uri.encode("Sajjan Kumar Mallik")}&am=${String.format(java.util.Locale.US, "%.2f", totalOutstanding)}&cu=INR&tn=${Uri.encode("$selectedStudentMonth tuition payment")}"
+    val configuredVpa = upiConfig.upiVpa.trim()
+    val configuredPayee = upiConfig.payeeName.ifBlank { "Sparking Pathshala" }
+    val upiUri = if (configuredVpa.isNotBlank()) {
+        "upi://pay?pa=${Uri.encode(configuredVpa)}&pn=${Uri.encode(configuredPayee)}&am=${String.format(java.util.Locale.US, "%.2f", totalOutstanding)}&cu=INR&tn=${Uri.encode("$selectedStudentMonth tuition payment")}"
+    } else {
+        null
+    }
 
     Scaffold(
         topBar = {
@@ -297,7 +328,7 @@ fun FeesScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = PrimaryBlue)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = BrandPrimary)
             )
         }
     ) { paddingValues ->
@@ -319,7 +350,7 @@ fun FeesScreen(
                         text = "Tuition Grid Ledger",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = PrimaryBlue
+                        color = BrandPrimary
                     )
                 }
 
@@ -347,7 +378,7 @@ fun FeesScreen(
                                                 .background(statusColors.bg)
                                                 .border(
                                                     width = if (isSelected) 2.5.dp else 1.dp,
-                                                    color = if (isSelected) SecondaryGold else statusColors.border,
+                                                    color = if (isSelected) BrandAccent else statusColors.border,
                                                     shape = RoundedCornerShape(8.dp)
                                                 )
                                                 .clickable { selectedStudentMonth = m.month }
@@ -443,41 +474,41 @@ fun FeesScreen(
                                         Text("₹${selectedMonthData.amountPaid}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2E7D32))
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Current Month Due", fontSize = 11.sp, color = Color.Gray)
-                                        Text("₹${selectedMonthData.amount}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (selectedMonthOutstanding > 0) Color.Red else Color.Black)
+                                        Text("Current Month Due", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("₹${selectedMonthData.amount}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (selectedMonthOutstanding > 0) StatusError else MaterialTheme.colorScheme.onSurface)
                                     }
                                 }
 
                                 Row(modifier = Modifier.fillMaxWidth()) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Concession / Waiver", fontSize = 11.sp, color = Color.Gray)
+                                        Text("Concession / Waiver", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Text("₹${selectedMonthData.adjustedAmount}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6A1B9A))
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Payment Mode", fontSize = 11.sp, color = Color.Gray)
+                                        Text("Payment Mode", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Text(selectedMonthData.paymentMode, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
 
                                 Row(modifier = Modifier.fillMaxWidth()) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Payment Date", fontSize = 11.sp, color = Color.Gray)
+                                        Text("Payment Date", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Text(selectedMonthData.paidDate, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Txn Reference No", fontSize = 11.sp, color = Color.Gray)
-                                        Text(selectedMonthData.receiptUrl.ifEmpty { "N/A" }, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                                        Text("Txn Reference No", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(selectedMonthData.receiptUrl.ifEmpty { "N/A" }, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = BrandPrimary)
                                     }
                                 }
 
                                 Row(modifier = Modifier.fillMaxWidth()) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Carry-over Balance", fontSize = 11.sp, color = Color.Gray)
-                                        Text("₹$carryOverDues", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (carryOverDues > 0) Color.Red else Color.Gray)
+                                        Text("Carry-over Balance", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("₹$carryOverDues", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (carryOverDues > 0) StatusError else MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Total Outstanding Dues", fontSize = 11.sp, color = Color.Gray)
-                                        Text("₹$totalOutstanding", fontSize = 15.sp, fontWeight = FontWeight.Black, color = if (totalOutstanding > 0) Color.Red else Color(0xFF2E7D32))
+                                        Text("Total Outstanding Dues", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("₹$totalOutstanding", fontSize = 15.sp, fontWeight = FontWeight.Black, color = if (totalOutstanding > 0) StatusError else Color(0xFF2E7D32))
                                     }
                                 }
                             }
@@ -486,12 +517,12 @@ fun FeesScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(Color.Black.copy(alpha = 0.03f), RoundedCornerShape(8.dp))
-                                    .border(1.dp, Color.LightGray.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                                     .padding(8.dp)
                             ) {
                                 Column {
-                                    Text("Waiver Remarks / Admin Notes", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
+                                    Text("Waiver Remarks / Admin Notes", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(selectedMonthData.remarks, fontSize = 12.sp)
                                 }
@@ -506,7 +537,7 @@ fun FeesScreen(
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.5.dp, PrimaryBlue),
+                            border = BorderStroke(1.5.dp, BrandPrimary),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                         ) {
                             Column(
@@ -515,49 +546,55 @@ fun FeesScreen(
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Text(
-                                    text = "⚡ Instant UPI Tuition Payment",
+                                    text = "Instant UPI Tuition Payment",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 16.sp,
-                                    color = PrimaryBlue
+                                    color = BrandPrimary
                                 )
 
                                 Text(
-                                    text = "Scan the QR using Google Pay, PhonePe, Paytm, or BHIM to pay total outstanding dues: ₹$totalOutstanding",
+                                    text = if (upiUri != null) {
+                                        "Scan the QR using Google Pay, PhonePe, Paytm, or BHIM to pay total outstanding dues: ₹$totalOutstanding"
+                                    } else {
+                                        "Direct institutional UPI VPA is not yet configured on server for automatic QR generation. Pay total due (₹$totalOutstanding) at the coaching desk or official portal and submit your 12-digit UTR below."
+                                    },
                                     fontSize = 12.sp,
-                                    color = Color.DarkGray,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.padding(horizontal = 8.dp)
                                 )
 
-                                UpiQrCode(upiUri = upiUri)
+                                if (upiUri != null) {
+                                    UpiQrCode(upiUri = upiUri)
 
-                                RealisticButton(
-                                    onClick = {
-                                        try {
-                                            val upiIntent = Intent(Intent.ACTION_VIEW, Uri.parse(upiUri)).apply {
-                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    AppPrimaryButton(
+                                        onClick = {
+                                            try {
+                                                val upiIntent = Intent(Intent.ACTION_VIEW, upiUri.toUri()).apply {
+                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                }
+                                                context.startActivity(Intent.createChooser(upiIntent, "Pay Tuition Fee via UPI"))
+                                            } catch (e: Exception) {
+                                                Toast.makeText(context, "No UPI app (GPay/PhonePe/Paytm) found on device.", Toast.LENGTH_SHORT).show()
                                             }
-                                            context.startActivity(Intent.createChooser(upiIntent, "Pay Tuition Fee via UPI"))
-                                        } catch (e: Exception) {
-                                            Toast.makeText(context, "No UPI app (GPay/PhonePe/Paytm) found on device.", Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                    containerColor = SecondaryGold,
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.fillMaxWidth().height(48.dp)
-                                ) {
-                                    Icon(Icons.Default.Payment, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Pay via UPI App (GPay / PhonePe / Paytm)", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        },
+                                        containerColor = BrandAccent,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                                    ) {
+                                        Icon(Icons.Default.Payment, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("Pay via UPI App (GPay / PhonePe / Paytm)", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    }
                                 }
 
-                                RealisticOutlinedButton(
+                                AppOutlinedButton(
                                     onClick = { showUtrDialog = true },
-                                    strokeColor = PrimaryBlue,
+                                    strokeColor = BrandPrimary,
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.fillMaxWidth().height(48.dp)
                                 ) {
-                                    Text("⚡ Submit UTR & Verify", color = PrimaryBlue, fontWeight = FontWeight.Bold)
+                                    Text("Submit UTR & Verify", color = BrandPrimary, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -597,7 +634,7 @@ fun FeesScreen(
                             text = "Logs & Receipts",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            color = PrimaryBlue
+                            color = BrandPrimary
                         )
 
                         PrimaryTabRow(
@@ -613,7 +650,7 @@ fun FeesScreen(
                                 selected = logsTab == "receipts",
                                 onClick = { logsTab = "receipts" },
                                 text = { Text("Receipts", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                                modifier = Modifier.background(if (logsTab == "receipts") PrimaryBlue else Color.Transparent),
+                                modifier = Modifier.background(if (logsTab == "receipts") BrandPrimary else Color.Transparent),
                                 selectedContentColor = Color.White,
                                 unselectedContentColor = Color.Gray
                             )
@@ -621,7 +658,7 @@ fun FeesScreen(
                                 selected = logsTab == "proofs",
                                 onClick = { logsTab = "proofs" },
                                 text = { Text("Proofs (${proofsList.count { it.status.lowercase() == "pending approval" || it.status.lowercase() == "rejected" }})", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                                modifier = Modifier.background(if (logsTab == "proofs") PrimaryBlue else Color.Transparent),
+                                modifier = Modifier.background(if (logsTab == "proofs") BrandPrimary else Color.Transparent),
                                 selectedContentColor = Color.White,
                                 unselectedContentColor = Color.Gray
                             )
@@ -689,8 +726,8 @@ fun FeesScreen(
                                             Text("₹${rec.adjustedAmount}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6A1B9A))
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text("Remaining Due", fontSize = 10.sp, color = Color.Gray)
-                                            Text("₹$rem", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (rem > 0) Color.Red else Color.Black)
+                                            Text("Remaining Due", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("₹$rem", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (rem > 0) StatusError else MaterialTheme.colorScheme.onSurface)
                                         }
                                     }
 
@@ -700,19 +737,19 @@ fun FeesScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column {
-                                            Text("Ref: ${rec.receiptUrl.ifEmpty { "N/A" }}", fontSize = 10.sp, color = Color.Gray)
-                                            Text("Date: ${rec.paidDate}", fontSize = 10.sp, color = Color.Gray)
+                                            Text("Ref: ${rec.receiptUrl.ifEmpty { "N/A" }}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("Date: ${rec.paidDate}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
 
                                         if (rec.amountPaid > 0.0) {
                                             Button(
                                                 onClick = { selectedFeeForReceipt = rec },
-                                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                                                colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary),
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                                 modifier = Modifier.height(28.dp),
                                                 shape = RoundedCornerShape(4.dp)
                                             ) {
-                                                Text("Receipt 👁", fontSize = 10.sp, color = Color.White)
+                                                Text("Receipt", fontSize = 10.sp, color = Color.White)
                                             }
                                         }
                                     }
@@ -735,7 +772,7 @@ fun FeesScreen(
                                     .padding(vertical = 24.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                CircularProgressIndicator(color = SecondaryGold)
+                                CircularProgressIndicator(color = BrandAccent)
                             }
                         }
                     } else if (submittedProofs.isEmpty()) {
@@ -834,10 +871,10 @@ fun FeesScreen(
 
                 AlertDialog(
                     onDismissRequest = { if (!isProcessing) showUtrDialog = false },
-                    title = { Text("Submit UPI UTR", fontWeight = FontWeight.Bold, color = PrimaryBlue) },
+                    title = { Text("Submit UPI UTR", fontWeight = FontWeight.Bold, color = BrandPrimary) },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Enter the 12-digit transaction UTR reference number from your payment app.", fontSize = 12.sp, color = Color.Gray)
+                            Text("Enter the 12-digit transaction UTR reference number from your payment app.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             OutlinedTextField(
                                 value = utrNumber,
                                 onValueChange = { input -> 
@@ -852,20 +889,20 @@ fun FeesScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             if (errorMessage != null) {
-                                Text(errorMessage ?: "", color = Color.Red, fontSize = 11.sp)
+                                Text(errorMessage ?: "", color = StatusError, fontSize = 11.sp)
                             }
                         }
                     },
                     confirmButton = {
                         if (isProcessing) {
-                            CircularProgressIndicator(color = SecondaryGold, modifier = Modifier.size(24.dp))
+                            CircularProgressIndicator(color = BrandAccent, modifier = Modifier.size(24.dp))
                         } else {
-                            RealisticButton(
+                            AppPrimaryButton(
                                 onClick = {
-                                    if (isProcessing) return@RealisticButton
+                                    if (isProcessing) return@AppPrimaryButton
                                     if (utrNumber.length != 12) {
                                         errorMessage = "UTR number must be exactly 12 digits."
-                                        return@RealisticButton
+                                        return@AppPrimaryButton
                                     }
                                     errorMessage = null
                                     isProcessing = true
@@ -890,7 +927,7 @@ fun FeesScreen(
                                     }
                                 },
                                 enabled = !isProcessing,
-                                containerColor = PrimaryBlue,
+                                containerColor = BrandPrimary,
                                 shape = RoundedCornerShape(10.dp),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
                             ) {
@@ -948,15 +985,15 @@ fun ReceiptOverviewDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Receipt, contentDescription = null, tint = Color(0xFF4CAF50), modifier = Modifier.size(28.dp))
                 Spacer(modifier = Modifier.width(10.dp))
-                Text("Tuition Fee Receipt", fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                Text("Tuition Fee Receipt", fontWeight = FontWeight.Bold, color = BrandPrimary)
             }
         },
         text = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFFF9F9FB), RoundedCornerShape(12.dp))
-                    .border(1.dp, Color.LightGray.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
                     .padding(16.dp)
                     .verticalScroll(rememberScrollState())
             ) {
@@ -964,7 +1001,7 @@ fun ReceiptOverviewDialog(
                     text = "SPARKING PATHSHALA",
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
-                    color = PrimaryBlue,
+                    color = BrandPrimary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -972,42 +1009,42 @@ fun ReceiptOverviewDialog(
                     text = "INVOICE SUMMARY",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
                 
                 Spacer(modifier = Modifier.height(12.dp))
-                Text(text = "-----------------------------------------", color = Color.LightGray, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                Text(text = "-----------------------------------------", color = MaterialTheme.colorScheme.outlineVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Receipt No:", fontSize = 12.sp, color = Color.Gray)
-                    Text(receiptId, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Receipt No:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(receiptId, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Payment Date:", fontSize = 12.sp, color = Color.Gray)
-                    Text(fee.paidDate, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text("Payment Date:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(fee.paidDate, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Fee For:", fontSize = 12.sp, color = Color.Gray)
-                    Text(fee.title, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text("Fee For:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(fee.title, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Amount Paid:", fontSize = 12.sp, color = Color.Gray)
-                    Text("₹${fee.amountPaid}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2E7D32))
+                    Text("Amount Paid:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("₹${fee.amountPaid}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = StatusSuccess)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Ref/UTR ID:", fontSize = 12.sp, color = Color.Gray)
-                    Text(fee.receiptUrl, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text("Ref/UTR ID:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(fee.receiptUrl, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(text = "-----------------------------------------", color = Color.LightGray, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                Text(text = "-----------------------------------------", color = MaterialTheme.colorScheme.outlineVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Box(
@@ -1032,9 +1069,9 @@ fun ReceiptOverviewDialog(
                         }
                         context.startActivity(Intent.createChooser(intent, "Share Receipt via"))
                     },
-                    modifier = Modifier.background(Color(0xFFECEFF1), CircleShape)
+                    modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                 ) {
-                    Icon(Icons.Default.Share, contentDescription = "Share", tint = PrimaryBlue)
+                    Icon(Icons.Default.Share, contentDescription = "Share", tint = BrandPrimary)
                 }
 
                 Button(
@@ -1056,7 +1093,7 @@ fun ReceiptOverviewDialog(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)
                 ) {
                     Icon(Icons.Default.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))

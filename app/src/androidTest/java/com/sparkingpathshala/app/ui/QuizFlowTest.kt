@@ -1,10 +1,9 @@
 package com.sparkingpathshala.app.ui
 
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.sparkingpathshala.app.data.local.QuestionEntity
 import com.sparkingpathshala.app.data.local.UserEntity
-import com.sparkingpathshala.app.data.repository.AppRepository
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
 import com.sparkingpathshala.app.ui.quiz.QuizPlayScreen
 import com.sparkingpathshala.app.ui.theme.SparkingPathshalaTheme

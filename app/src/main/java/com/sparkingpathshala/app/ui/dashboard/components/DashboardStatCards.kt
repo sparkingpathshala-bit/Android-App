@@ -1,15 +1,9 @@
 package com.sparkingpathshala.app.ui.dashboard.components
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sparkingpathshala.app.ui.theme.LocalThemeIsDark
+import com.sparkingpathshala.app.ui.theme.rememberPressMotionState
 
 @Composable
 fun StatCard(
@@ -122,26 +117,11 @@ fun RowScope.ActionShortcutItem(
     val cardBg = if (isDark) Color(0xFF151E2E) else Color.White
     val borderColor = if (isDark) Color(0xFF243044) else Color(0xFFE2E8F0)
     val textColor = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-    
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
 
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else 1.0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
-        label = "shortcut_scale"
-    )
-
-    val elevation by animateDpAsState(
-        targetValue = if (isPressed) 1.dp else 4.dp,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "shortcut_elevation"
+    val motion = rememberPressMotionState(
+        defaultElevation = 4.dp,
+        pressedScale = 0.94f,
+        labelPrefix = "shortcut"
     )
 
     val specularBorder = BorderStroke(
@@ -154,6 +134,12 @@ fun RowScope.ActionShortcutItem(
         )
     )
 
+    val circleBgBrush = if (isDark) {
+        Brush.verticalGradient(listOf(iconColor.copy(alpha = 0.22f), iconColor.copy(alpha = 0.14f)))
+    } else {
+        Brush.verticalGradient(listOf(bgColor, bgColor.copy(alpha = 0.75f)))
+    }
+
     Surface(
         onClick = onClick,
         modifier = Modifier
@@ -161,11 +147,11 @@ fun RowScope.ActionShortcutItem(
             .padding(4.dp)
             .height(98.dp)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                scaleX = motion.scale
+                scaleY = motion.scale
             }
             .shadow(
-                elevation = elevation,
+                elevation = motion.elevation,
                 shape = RoundedCornerShape(14.dp),
                 ambientColor = iconColor.copy(alpha = 0.12f),
                 spotColor = Color.Black.copy(alpha = 0.08f)
@@ -173,7 +159,7 @@ fun RowScope.ActionShortcutItem(
         shape = RoundedCornerShape(14.dp),
         color = cardBg,
         border = specularBorder,
-        interactionSource = interactionSource
+        interactionSource = motion.interactionSource
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -185,15 +171,7 @@ fun RowScope.ActionShortcutItem(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                bgColor,
-                                bgColor.copy(alpha = 0.75f)
-                            )
-                        ),
-                        CircleShape
-                    )
+                    .background(circleBgBrush, CircleShape)
                     .border(1.dp, iconColor.copy(alpha = 0.25f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {

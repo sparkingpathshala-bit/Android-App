@@ -350,6 +350,22 @@ class MockInterceptor(private val useMock: Boolean = true) : Interceptor {
                 }
                 """.trimIndent()
             }
+            path.endsWith("api/auth/guardian-otp/send") -> {
+                """
+                {
+                    "message": "Guardian verification OTP sent."
+                }
+                """.trimIndent()
+            }
+            path.endsWith("api/auth/guardian-otp/verify") -> {
+                """
+                {
+                    "verified": true,
+                    "consentToken": "mock_guardian_consent_token",
+                    "message": "Guardian consent verified."
+                }
+                """.trimIndent()
+            }
             path.endsWith("api/student/dashboard") -> {
                 """
                 {

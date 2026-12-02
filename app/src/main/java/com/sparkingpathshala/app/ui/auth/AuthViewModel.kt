@@ -15,25 +15,25 @@ sealed interface AuthUiState {
     object PendingApproval : AuthUiState
 }
 
+sealed interface GuardianOtpUiState {
+    object Idle : GuardianOtpUiState
+    object Sending : GuardianOtpUiState
+    data class OtpSent(val parentsMobile: String, val infoMessage: String) : GuardianOtpUiState
+    object Verifying : GuardianOtpUiState
+    data class Verified(val parentsMobile: String, val consentToken: String, val consentTimestamp: Long) : GuardianOtpUiState
+    data class Error(val message: String) : GuardianOtpUiState
+}
+
 class AuthViewModel(private val repository: AppRepository) : ViewModel() {
 
     private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.Idle)
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
-    private val _isUserLoading = MutableStateFlow(true)
-    val isUserLoading = _isUserLoading.asStateFlow()
+    private val _guardianOtpState = MutableStateFlow<GuardianOtpUiState>(GuardianOtpUiState.Idle)
+    val guardianOtpState: StateFlow<GuardianOtpUiState> = _guardianOtpState.asStateFlow()
 
     val currentUser: StateFlow<UserEntity?> = repository.getUser()
-        .onEach { _isUserLoading.value = false }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-
-    init {
-        viewModelScope.launch {
-            // Safety timeout: ensure loading state never hangs indefinitely on cold start or offline mode
-            kotlinx.coroutines.delay(1000L)
-            _isUserLoading.value = false
-        }
-    }
 
     fun login(email: String, password: String) {
         val cleanEmail = email.trim()
@@ -54,7 +54,60 @@ class AuthViewModel(private val repository: AppRepository) : ViewModel() {
         }
     }
 
-    fun signup(name: String, email: String, classSelection: String, mobile: String, password: String) {
+    fun sendGuardianOtp(parentsMobile: String, studentEmail: String) {
+        val mobileDigits = parentsMobile.filter { it.isDigit() }.takeLast(10)
+        if (mobileDigits.length != 10) {
+            _guardianOtpState.value = GuardianOtpUiState.Error("Guardian mobile must be 10 digits")
+            return
+        }
+        viewModelScope.launch {
+            _guardianOtpState.value = GuardianOtpUiState.Sending
+            repository.sendGuardianOtp(mobileDigits, studentEmail.trim())
+                .onSuccess { msg ->
+                    _guardianOtpState.value = GuardianOtpUiState.OtpSent(mobileDigits, msg)
+                }
+                .onFailure { err ->
+                    _guardianOtpState.value = GuardianOtpUiState.Error(err.localizedMessage ?: "Failed to send guardian OTP.")
+                }
+        }
+    }
+
+    fun verifyGuardianOtp(parentsMobile: String, otp: String) {
+        val mobileDigits = parentsMobile.filter { it.isDigit() }.takeLast(10)
+        val cleanOtp = otp.filter { it.isDigit() }
+        if (mobileDigits.length != 10 || cleanOtp.length !in 4..8) {
+            _guardianOtpState.value = GuardianOtpUiState.Error("Enter a valid 6-digit guardian OTP")
+            return
+        }
+        viewModelScope.launch {
+            _guardianOtpState.value = GuardianOtpUiState.Verifying
+            repository.verifyGuardianOtp(mobileDigits, cleanOtp)
+                .onSuccess { consentToken ->
+                    _guardianOtpState.value = GuardianOtpUiState.Verified(
+                        parentsMobile = mobileDigits,
+                        consentToken = consentToken,
+                        consentTimestamp = System.currentTimeMillis()
+                    )
+                }
+                .onFailure { err ->
+                    _guardianOtpState.value = GuardianOtpUiState.Error(err.localizedMessage ?: "Guardian OTP verification failed.")
+                }
+        }
+    }
+
+    fun resetGuardianOtp() {
+        _guardianOtpState.value = GuardianOtpUiState.Idle
+    }
+
+    fun signup(
+        name: String,
+        email: String,
+        classSelection: String,
+        mobile: String,
+        password: String,
+        parentsMobile: String? = null,
+        isMinor: Boolean = true
+    ) {
         if (name.isBlank() || email.isBlank() || classSelection.isBlank() || mobile.isBlank() || password.isBlank()) {
             _uiState.value = AuthUiState.Error("All fields are required")
             return
@@ -69,13 +122,29 @@ class AuthViewModel(private val repository: AppRepository) : ViewModel() {
             _uiState.value = AuthUiState.Error("Mobile number must be exactly 10 digits")
             return
         }
-        if (password.length < 6) {
-            _uiState.value = AuthUiState.Error("Password must be at least 6 characters long")
+        if (password.length < 8) {
+            _uiState.value = AuthUiState.Error("Password must be at least 8 characters long")
+            return
+        }
+        val verifiedGuardian = _guardianOtpState.value as? GuardianOtpUiState.Verified
+        if (isMinor && verifiedGuardian == null) {
+            _uiState.value = AuthUiState.Error("Parent/guardian mobile OTP verification is required under DPDP Act §9.")
             return
         }
         viewModelScope.launch {
             _uiState.value = AuthUiState.Loading
-            repository.signup(name, email.trim(), classSelection, mobile.trim(), password)
+            repository.signup(
+                name = name,
+                email = email.trim(),
+                classSelection = classSelection,
+                mobile = mobile.trim(),
+                password = password,
+                parentsMobile = verifiedGuardian?.parentsMobile ?: parentsMobile?.trim(),
+                isMinor = isMinor,
+                guardianConsentVerified = verifiedGuardian != null,
+                guardianOtpToken = verifiedGuardian?.consentToken,
+                consentTimestamp = verifiedGuardian?.consentTimestamp
+            )
                 .onSuccess { _ ->
                     _uiState.value = AuthUiState.PendingApproval
                 }
@@ -85,28 +154,11 @@ class AuthViewModel(private val repository: AppRepository) : ViewModel() {
         }
     }
 
-    fun loginAsGuest(context: android.content.Context) {
-        val appContext = context.applicationContext ?: context
+    fun loginAsGuest() {
         viewModelScope.launch {
             _uiState.value = AuthUiState.Loading
-            val guestId = "guest_${java.util.UUID.randomUUID().toString().take(8)}"
-            val manufacturer = android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
-            val model = android.os.Build.MODEL
-            val deviceName = if (model.startsWith(manufacturer, ignoreCase = true)) model else "$manufacturer $model"
-            val deviceModel = android.os.Build.DEVICE ?: "Android"
-            
-            // Resolve verified real public IP and location (No fake/mock data)
-            val telemetry = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                com.sparkingpathshala.app.security.SecurityUtils.fetchRealNetworkTelemetry(appContext)
-            }
-            
-            repository.loginAsGuest(
-                guestId = guestId,
-                deviceName = deviceName,
-                deviceModel = deviceModel,
-                location = telemetry.location,
-                ipAddress = telemetry.ipAddress
-            ).onSuccess { guestUser ->
+            // DPDP Act §9 & Play Families compliance: ephemeral local guest with zero IP/location/device profiling
+            repository.loginAsGuest().onSuccess { guestUser ->
                 _uiState.value = AuthUiState.Success(guestUser)
             }.onFailure { err ->
                 _uiState.value = AuthUiState.Error(err.localizedMessage ?: "Guest login failed.")

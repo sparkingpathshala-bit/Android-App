@@ -23,10 +23,14 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.mapSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -51,6 +55,48 @@ sealed interface DoubtView {
     data class Detail(val doubt: DoubtResponse) : DoubtView
 }
 
+private val DoubtViewSaver = mapSaver<DoubtView>(
+    save = { view ->
+        when (view) {
+            is DoubtView.List -> mapOf("type" to "list")
+            is DoubtView.Create -> mapOf("type" to "create")
+            // Omit fileData from Bundle state to avoid TransactionTooLargeException on base64 attachments
+            is DoubtView.Detail -> mapOf(
+                "type" to "detail",
+                "id" to view.doubt.id,
+                "studentEmail" to view.doubt.studentEmail,
+                "studentName" to view.doubt.studentName,
+                "title" to view.doubt.title,
+                "subject" to view.doubt.subject,
+                "message" to view.doubt.message,
+                "fileName" to view.doubt.fileName,
+                "status" to view.doubt.status,
+                "createdAt" to view.doubt.createdAt
+            )
+        }
+    },
+    restore = { map ->
+        when (map["type"] as? String) {
+            "create" -> DoubtView.Create
+            "detail" -> DoubtView.Detail(
+                DoubtResponse(
+                    id = map["id"] as? String ?: "",
+                    studentEmail = map["studentEmail"] as? String ?: "",
+                    studentName = map["studentName"] as? String ?: "",
+                    title = map["title"] as? String ?: "",
+                    subject = map["subject"] as? String ?: "",
+                    message = map["message"] as? String ?: "",
+                    fileName = map["fileName"] as? String,
+                    fileData = null,
+                    status = map["status"] as? String ?: "pending",
+                    createdAt = map["createdAt"] as? String ?: ""
+                )
+            )
+            else -> DoubtView.List
+        }
+    }
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OnDemandScreen(
@@ -64,13 +110,13 @@ fun OnDemandScreen(
     val isGuest = currentUser.isGuest()
     var showGuestDialog by remember { mutableStateOf(false) }
     
-    var currentView by remember { mutableStateOf<DoubtView>(DoubtView.List) }
+    var currentView by rememberSaveable(stateSaver = DoubtViewSaver) { mutableStateOf<DoubtView>(DoubtView.List) }
 
     if (showGuestDialog) {
         AlertDialog(
             onDismissRequest = { showGuestDialog = false },
-            icon = { Icon(Icons.Default.Lock, contentDescription = null, tint = SecondaryGold, modifier = Modifier.size(32.dp)) },
-            title = { Text("Sign Up or Log In Required", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = PrimaryBlue) },
+            icon = { Icon(Icons.Default.Lock, contentDescription = null, tint = BrandAccent, modifier = Modifier.size(32.dp)) },
+            title = { Text("Sign Up or Log In Required", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = BrandPrimary) },
             text = {
                 Text(
                     "Guest users cannot submit doubt tickets. Please create an account or log in to ask doubts directly to our expert faculty.",
@@ -79,13 +125,13 @@ fun OnDemandScreen(
                 )
             },
             confirmButton = {
-                RealisticButton(
+                AppPrimaryButton(
                     text = "Sign Up",
                     onClick = {
                         showGuestDialog = false
                         onNavigateToSignup()
                     },
-                    gradientColors = listOf(PrimaryBlue, Color(0xFF1565C0))
+                    gradientColors = listOf(BrandPrimary, Color(0xFF1565C0))
                 )
             },
             dismissButton = {
@@ -93,13 +139,13 @@ fun OnDemandScreen(
                     TextButton(onClick = { showGuestDialog = false }) {
                         Text("Dismiss", color = Color.Gray)
                     }
-                    RealisticOutlinedButton(
+                    AppOutlinedButton(
                         text = "Log In",
                         onClick = {
                             showGuestDialog = false
                             onNavigateToLogin()
                         },
-                        borderColor = PrimaryBlue
+                        borderColor = BrandPrimary
                     )
                 }
             }
@@ -258,7 +304,7 @@ fun OnDemandScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = PrimaryBlue,
+                    containerColor = BrandPrimary,
                     titleContentColor = Color.White,
                     navigationIconContentColor = Color.White,
                     actionIconContentColor = Color.White
@@ -275,7 +321,7 @@ fun OnDemandScreen(
                             currentView = DoubtView.Create
                         }
                     },
-                    containerColor = SecondaryGold,
+                    containerColor = BrandAccent,
                     contentColor = Color.White
                 ) {
                     Icon(Icons.Default.Add, contentDescription = "Ask Doubt")
@@ -336,7 +382,7 @@ fun DoubtListContent(
 ) {
     if (isLoading && doubts.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = SecondaryGold)
+            CircularProgressIndicator(color = BrandAccent)
         }
     } else if (doubts.isEmpty()) {
         EmptyStateView(
@@ -374,14 +420,14 @@ fun DoubtListContent(
                             // Subject bubble
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = Color(0xFFFBE9E7),
-                                border = androidx.compose.foundation.BorderStroke(0.5.dp, SecondaryGold.copy(alpha = 0.5f))
+                                color = BrandPrimary.copy(alpha = 0.1f),
+                                border = androidx.compose.foundation.BorderStroke(0.5.dp, BrandAccent.copy(alpha = 0.5f))
                             ) {
                                 Text(
                                     text = doubt.subject.uppercase(),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = PrimaryBlue,
+                                    color = BrandPrimary,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
@@ -511,23 +557,51 @@ fun DoubtListContent(
     }
 }
 
+private fun decodeThumbnailPreview(context: Context, uri: Uri): android.graphics.Bitmap? = runCatching {
+    val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { s ->
+        android.graphics.BitmapFactory.decodeStream(s, null, opts)
+    }
+    if (opts.outWidth > 0 && opts.outHeight > 0) {
+        opts.inSampleSize = com.sparkingpathshala.app.utils.FileUtils.calculateInSampleSize(opts, 384, 384)
+        opts.inJustDecodeBounds = false
+        opts.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+        context.contentResolver.openInputStream(uri)?.use { s ->
+            android.graphics.BitmapFactory.decodeStream(s, null, opts)
+        }
+    } else {
+        null
+    }
+}.getOrNull()
+
 @Composable
 fun AskDoubtForm(
     viewModel: DashboardViewModel,
     onSuccess: () -> Unit
 ) {
     val context = LocalContext.current
-    var subject by remember { mutableStateOf("") }
-    var title by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("") }
-    var attachedUri by remember { mutableStateOf<Uri?>(null) }
-    var attachedFileName by remember { mutableStateOf<String?>(null) }
-    var attachedFileData by remember { mutableStateOf<String?>(null) }
+    var subject by rememberSaveable { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf("") }
+    var message by rememberSaveable { mutableStateOf("") }
+    var attachedUriString by rememberSaveable { mutableStateOf<String?>(null) }
+    var attachedFileName by rememberSaveable { mutableStateOf<String?>(null) }
+    val attachedUri = remember(attachedUriString) { attachedUriString?.let(Uri::parse) }
+    var attachedPreview by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
     var isProcessingFile by remember { mutableStateOf(false) }
+    var showValidationErrors by rememberSaveable { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
-    // Launcher for file picker with automatic background image compression
+    LaunchedEffect(attachedUriString) {
+        val currentUri = attachedUri
+        if (currentUri != null && attachedPreview == null) {
+            attachedPreview = withContext(Dispatchers.IO) { decodeThumbnailPreview(context, currentUri) }
+        } else if (currentUri == null) {
+            attachedPreview = null
+        }
+    }
+
+    // Launcher for file picker; prepares lightweight thumbnail preview without Base64 heap allocation
     val pickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -535,40 +609,49 @@ fun AskDoubtForm(
             isProcessingFile = true
             coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                 try {
-                    val result = compressImageUriToBase64(context, it)
+                    val sizeMb = com.sparkingpathshala.app.utils.FileUtils.getFileSizeMB(context, it)
+                    if (sizeMb > com.sparkingpathshala.app.utils.FileUtils.MAX_FILE_SIZE_MB) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            isProcessingFile = false
+                            Toast.makeText(context, "File exceeds ${com.sparkingpathshala.app.utils.FileUtils.MAX_FILE_SIZE_MB.toInt()} MB limit.", Toast.LENGTH_SHORT).show()
+                        }
+                        return@launch
+                    }
+                    val name = com.sparkingpathshala.app.utils.FileUtils.getUriFileName(context, it)
+                    val previewBmp = decodeThumbnailPreview(context, it)
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                         isProcessingFile = false
-                        if (result != null) {
-                            attachedUri = it
-                            attachedFileName = result.first
-                            attachedFileData = result.second
-                        } else {
-                            Toast.makeText(context, "Error processing image file.", Toast.LENGTH_SHORT).show()
-                        }
+                        attachedUriString = it.toString()
+                        attachedFileName = name
+                        attachedPreview = previewBmp
                     }
                 } catch (e: Exception) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                         isProcessingFile = false
-                        Toast.makeText(context, "Error processing image file: ${e.message}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Error processing image file.", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
         }
     }
 
+    val cleanSubject = remember(subject) { SecurityUtils.sanitizeInput(subject, 50) }
+    val cleanTitle = remember(title) { SecurityUtils.sanitizeInput(title, 100) }
+    val cleanMessage = remember(message) { SecurityUtils.sanitizeInput(message, 1000) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .imePadding()
-            .padding(20.dp)
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = "Ask a Teacher",
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
-            color = PrimaryBlue
+            color = BrandPrimary
         )
         Text(
             text = "Describe your academic doubt, attach an optional reference image, and our educators will reply shortly.",
@@ -578,32 +661,47 @@ fun AskDoubtForm(
             modifier = Modifier.padding(top = 4.dp, bottom = 20.dp)
         )
 
+        val subjectBlankError = showValidationErrors && cleanSubject.isBlank()
         OutlinedTextField(
             value = subject,
             onValueChange = { subject = it },
-            label = { Text("Subject (e.g. Physics, Chemistry, Maths)") },
+            label = { Text("Subject * (e.g. Physics, Chemistry, Maths)") },
             singleLine = true,
+            isError = subjectBlankError,
+            supportingText = if (subjectBlankError) {
+                { Text("Subject is required") }
+            } else null,
             modifier = Modifier.fillMaxWidth()
         )
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        val titleBlankError = showValidationErrors && cleanTitle.isBlank()
         OutlinedTextField(
             value = title,
             onValueChange = { title = it },
-            label = { Text("Doubt Title (e.g. Optics Convex Lens Formula)") },
+            label = { Text("Doubt Title * (e.g. Optics Convex Lens Formula)") },
             singleLine = true,
+            isError = titleBlankError,
+            supportingText = if (titleBlankError) {
+                { Text("Doubt title is required") }
+            } else null,
             modifier = Modifier.fillMaxWidth()
         )
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        val messageBlankError = showValidationErrors && cleanMessage.isBlank()
         OutlinedTextField(
             value = message,
             onValueChange = { message = it },
-            label = { Text("Describe your doubt in detail...") },
+            label = { Text("Describe your doubt in detail *") },
             minLines = 4,
             maxLines = 8,
+            isError = messageBlankError,
+            supportingText = if (messageBlankError) {
+                { Text("Doubt description is required") }
+            } else null,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -627,7 +725,7 @@ fun AskDoubtForm(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Default.Image, contentDescription = null, tint = SecondaryGold)
+                            Icon(Icons.Default.Image, contentDescription = null, tint = BrandAccent)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = attachedFileName ?: "Image Attached",
@@ -637,21 +735,26 @@ fun AskDoubtForm(
                             )
                         }
                         IconButton(onClick = {
-                            attachedUri = null
+                            attachedUriString = null
                             attachedFileName = null
-                            attachedFileData = null
+                            attachedPreview = null
                         }) {
                             Icon(Icons.Default.Close, contentDescription = "Remove", tint = Color.Red)
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
-                    Base64Image(
-                        base64Str = attachedFileData,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(150.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                    )
+                    val bmp = attachedPreview
+                    if (bmp != null && !bmp.isRecycled) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = attachedFileName ?: "Doubt attachment preview",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(150.dp)
+                                .clip(RoundedCornerShape(6.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
                 } else {
                     Row(
                         modifier = Modifier
@@ -661,13 +764,13 @@ fun AskDoubtForm(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = PrimaryBlue)
+                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = BrandPrimary)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Attach Reference Image (Max 20MB)",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
-                            color = PrimaryBlue
+                            color = BrandPrimary
                         )
                     }
                 }
@@ -677,32 +780,35 @@ fun AskDoubtForm(
         Spacer(modifier = Modifier.height(24.dp))
 
         if (isSubmitting) {
-            CircularProgressIndicator(color = SecondaryGold)
+            CircularProgressIndicator(color = BrandAccent)
         } else {
             Button(
                 onClick = {
+                    if (cleanSubject.isBlank() || cleanTitle.isBlank() || cleanMessage.isBlank()) {
+                        showValidationErrors = true
+                        Toast.makeText(context, "Please fill in Subject, Title, and Doubt Description.", Toast.LENGTH_SHORT).show()
+                        return@Button
+                    }
                     if (!SecurityUtils.isNetworkAvailable(context)) {
                         Toast.makeText(context, "You are offline. Please connect to the internet to submit your doubt.", Toast.LENGTH_LONG).show()
                         return@Button
                     }
-                    if (subject.isBlank() || title.isBlank() || message.isBlank()) {
-                        Toast.makeText(context, "Please fill in all mandatory fields.", Toast.LENGTH_SHORT).show()
-                        return@Button
-                    }
+                    showValidationErrors = false
                     isSubmitting = true
-                    viewModel.submitDoubt(title, subject, message, attachedFileName, attachedFileData) { res ->
+                    viewModel.submitDoubtMultipart(context, cleanTitle, cleanSubject, cleanMessage, attachedUri) { res ->
                         isSubmitting = false
                         res.onSuccess { onSuccess() }.onFailure {
                             val errorMsg = if (!SecurityUtils.isNetworkAvailable(context) || it is java.io.IOException) {
                                 "You are offline. Please connect to the internet to submit your doubt."
                             } else {
-                                "Submission failed: ${it.localizedMessage}"
+                                it.localizedMessage ?: "Submission failed. Please try again."
                             }
                             Toast.makeText(context, errorMsg, Toast.LENGTH_LONG).show()
                         }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                enabled = !isSubmitting && !isProcessingFile,
+                colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -726,14 +832,14 @@ fun DoubtDetailChat(
     onReplySuccess: () -> Unit
 ) {
     val context = LocalContext.current
-    var replyMessage by remember { mutableStateOf("") }
-    var replyFileName by remember { mutableStateOf<String?>(null) }
-    var replyFileData by remember { mutableStateOf<String?>(null) }
+    var replyMessage by rememberSaveable { mutableStateOf("") }
+    var replyUriString by rememberSaveable { mutableStateOf<String?>(null) }
+    var replyFileName by rememberSaveable { mutableStateOf<String?>(null) }
+    val replyUri = remember(replyUriString) { replyUriString?.let(Uri::parse) }
     var isSending by remember { mutableStateOf(false) }
     var isProcessingReplyFile by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
-    // Launcher for file picker with automatic background image compression
     val pickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -741,20 +847,24 @@ fun DoubtDetailChat(
             isProcessingReplyFile = true
             coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                 try {
-                    val result = compressImageUriToBase64(context, it)
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                        isProcessingReplyFile = false
-                        if (result != null) {
-                            replyFileName = result.first
-                            replyFileData = result.second
-                        } else {
-                            Toast.makeText(context, "Error processing reply image.", Toast.LENGTH_SHORT).show()
+                    val sizeMb = com.sparkingpathshala.app.utils.FileUtils.getFileSizeMB(context, it)
+                    if (sizeMb > com.sparkingpathshala.app.utils.FileUtils.MAX_FILE_SIZE_MB) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            isProcessingReplyFile = false
+                            Toast.makeText(context, "Image exceeds ${com.sparkingpathshala.app.utils.FileUtils.MAX_FILE_SIZE_MB.toInt()} MB limit.", Toast.LENGTH_SHORT).show()
                         }
+                        return@launch
                     }
-                } catch (e: Exception) {
+                    val name = com.sparkingpathshala.app.utils.FileUtils.getUriFileName(context, it)
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                         isProcessingReplyFile = false
-                        Toast.makeText(context, "Error reading image: ${e.message}", Toast.LENGTH_SHORT).show()
+                        replyUriString = it.toString()
+                        replyFileName = name
+                    }
+                } catch (_: Exception) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        isProcessingReplyFile = false
+                        Toast.makeText(context, "Error reading attachment.", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -775,9 +885,9 @@ fun DoubtDetailChat(
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFBE9E7)),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                         shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, SecondaryGold.copy(alpha = 0.5f))
+                        border = androidx.compose.foundation.BorderStroke(1.dp, BrandAccent.copy(alpha = 0.5f))
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(
@@ -789,12 +899,12 @@ fun DoubtDetailChat(
                                     text = "SUBJECT: ${doubt.subject.uppercase()}",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp,
-                                    color = PrimaryBlue
+                                    color = BrandPrimary
                                 )
                                 Text(
                                     text = formatShortDate(doubt.createdAt),
                                     fontSize = 11.sp,
-                                    color = Color.Gray
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             
@@ -804,7 +914,7 @@ fun DoubtDetailChat(
                                 text = doubt.title,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 18.sp,
-                                color = PrimaryBlue
+                                color = BrandPrimary
                             )
                             
                             Spacer(modifier = Modifier.height(8.dp))
@@ -851,7 +961,7 @@ fun DoubtDetailChat(
                 if (isLoading && replies.isEmpty()) {
                     item {
                         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = SecondaryGold, modifier = Modifier.size(24.dp))
+                            CircularProgressIndicator(color = BrandAccent, modifier = Modifier.size(24.dp))
                         }
                     }
                 } else {
@@ -877,15 +987,15 @@ fun DoubtDetailChat(
                                     bottomStart = if (isMe) 12.dp else 0.dp,
                                     bottomEnd = if (isMe) 0.dp else 12.dp
                                 ),
-                                color = if (isMe) Color(0xFFFBE9E7) else Color.White,
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Color.LightGray.copy(alpha = 0.5f)),
+                                color = if (isMe) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                                 modifier = Modifier.widthIn(max = 280.dp)
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text(
                                         text = reply.message,
                                         fontSize = 14.sp,
-                                        color = Color(0xFF212121)
+                                        color = if (isMe) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     
                                     if (reply.fileData != null) {
@@ -925,8 +1035,8 @@ fun DoubtDetailChat(
                 .imePadding()
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
-            // Preview attached reply image
-            if (replyFileData != null) {
+            // Preview attached reply file
+            if (replyUri != null) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -935,13 +1045,13 @@ fun DoubtDetailChat(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.Image, contentDescription = null, tint = SecondaryGold)
+                        Icon(Icons.Default.Image, contentDescription = null, tint = BrandAccent)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Reply Image Attached", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(replyFileName ?: "Reply Image Attached", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton(onClick = {
+                        replyUriString = null
                         replyFileName = null
-                        replyFileData = null
                     }) {
                         Icon(Icons.Default.Close, contentDescription = "Clear", tint = Color.Red)
                     }
@@ -957,33 +1067,33 @@ fun DoubtDetailChat(
                     Icon(
                         imageVector = Icons.Default.AttachFile,
                         contentDescription = "Attach image",
-                        tint = PrimaryBlue
+                        tint = BrandPrimary
                     )
                 }
 
                 OutlinedTextField(
                     value = replyMessage,
                     onValueChange = { replyMessage = it },
-                    placeholder = { Text("Write a reply...", color = Color.Gray) },
+                    placeholder = { Text("Write a reply...", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     modifier = Modifier.weight(1f),
                     maxLines = 4,
                     shape = RoundedCornerShape(20.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color(0xFF212121),
-                        unfocusedTextColor = Color(0xFF212121),
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White,
-                        focusedBorderColor = SecondaryGold,
-                        unfocusedBorderColor = Color.LightGray.copy(alpha = 0.5f),
-                        focusedPlaceholderColor = Color.Gray,
-                        unfocusedPlaceholderColor = Color.Gray
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        focusedBorderColor = BrandAccent,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 )
 
                 Spacer(modifier = Modifier.width(8.dp))
 
                 if (isSending) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp), color = SecondaryGold)
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp), color = BrandAccent)
                 } else {
                     IconButton(
                         onClick = {
@@ -991,27 +1101,27 @@ fun DoubtDetailChat(
                                 Toast.makeText(context, "You are offline. Please connect to the internet to send a reply.", Toast.LENGTH_LONG).show()
                                 return@IconButton
                             }
-                            if (replyMessage.isBlank() && replyFileData == null) return@IconButton
+                            if (replyMessage.isBlank() && replyUri == null) return@IconButton
                             isSending = true
-                            viewModel.submitDoubtReply(doubt.id, replyMessage, replyFileName, replyFileData) { res ->
+                            viewModel.submitDoubtReplyMultipart(context, doubt.id, replyMessage, replyUri) { res ->
                                 isSending = false
                                 res.onSuccess {
                                     replyMessage = ""
+                                    replyUriString = null
                                     replyFileName = null
-                                    replyFileData = null
                                     onReplySuccess()
                                 }.onFailure {
                                     val errorMsg = if (!SecurityUtils.isNetworkAvailable(context) || it is java.io.IOException) {
                                         "You are offline. Please connect to the internet to send a reply."
                                     } else {
-                                        "Error sending reply: ${it.localizedMessage}"
+                                        it.localizedMessage ?: "Error sending reply."
                                     }
                                     Toast.makeText(context, errorMsg, Toast.LENGTH_LONG).show()
                                 }
                             }
                         },
                         modifier = Modifier
-                            .background(PrimaryBlue, CircleShape)
+                            .background(BrandPrimary, CircleShape)
                             .size(40.dp)
                     ) {
                         Icon(
@@ -1028,12 +1138,6 @@ fun DoubtDetailChat(
 }
 
 // Utility functions delegating to central robust utils
-fun getUriFileName(context: Context, uri: Uri): String =
-    com.sparkingpathshala.app.utils.FileUtils.getUriFileName(context, uri)
-
-fun parseIsoStringToDate(isoString: String): java.util.Date? =
-    com.sparkingpathshala.app.utils.DateUtils.parseIsoStringToDate(isoString)
-
 fun formatShortDate(isoString: String): String =
     com.sparkingpathshala.app.utils.DateUtils.formatToUserLocalTime(isoString, "dd MMM, hh:mm a")
 
@@ -1044,12 +1148,6 @@ fun formatShortTime(isoString: String): String =
 fun Base64Image(base64Str: String?, modifier: Modifier = Modifier) {
     AsyncBase64Image(base64Str, modifier)
 }
-
-suspend fun compressImageUriToBase64(context: Context, uri: Uri): Pair<String, String>? =
-    com.sparkingpathshala.app.utils.FileUtils.compressImageUriToBase64(context, uri)
-
-fun calculateInSampleSize(options: android.graphics.BitmapFactory.Options, reqWidth: Int, reqHeight: Int): Int =
-    com.sparkingpathshala.app.utils.FileUtils.calculateInSampleSize(options, reqWidth, reqHeight)
 
 
 

@@ -16,8 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sparkingpathshala.app.data.local.*
 import com.sparkingpathshala.app.ui.navigation.BottomBarScreen
+import com.sparkingpathshala.app.ui.theme.BrandAccent
 import com.sparkingpathshala.app.ui.theme.BrandGradient
-import com.sparkingpathshala.app.ui.theme.ModernAmber
 import androidx.compose.ui.platform.LocalUriHandler
 
 @Composable
@@ -33,7 +33,6 @@ fun DashboardDrawerContent(
     onNavigateToAdminHomework: () -> Unit,
     onNavigateToAdminQuizzes: () -> Unit,
     onNavigateToAdminEnquiries: () -> Unit,
-    onNavigateToAdminGuests: () -> Unit,
     onNavigateToHomework: () -> Unit,
     onNavigateToAttendance: () -> Unit,
     onNavigateToFees: () -> Unit,
@@ -247,18 +246,6 @@ fun DashboardDrawerContent(
                     colors = drawerItemColors,
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
-
-                NavigationDrawerItem(
-                    label = { Text("Guest Users Monitor", fontWeight = FontWeight.Medium) },
-                    selected = false,
-                    onClick = {
-                        onClose()
-                        onNavigateToAdminGuests()
-                    },
-                    icon = { Icon(Icons.Default.PersonSearch, contentDescription = null) },
-                    colors = drawerItemColors,
-                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-                )
             }
 
             if (user.isStudent()) {
@@ -360,7 +347,7 @@ fun DashboardDrawerContent(
                         onClose()
                         onNavigateToPremiumMaterial()
                     },
-                    icon = { Icon(Icons.Default.Star, contentDescription = null, tint = ModernAmber) },
+                    icon = { Icon(Icons.Default.Star, contentDescription = null, tint = BrandAccent) },
                     colors = drawerItemColors,
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
@@ -399,8 +386,7 @@ fun DashboardDrawerContent(
                     onClose()
                     try {
                         uriHandler.openUri("https://sparkingpathshala.in/privacy-policy")
-                    } catch (e: Exception) {
-                        e.printStackTrace()
+                    } catch (_: Exception) {
                     }
                 },
                 icon = { Icon(Icons.Default.PrivacyTip, contentDescription = null) },

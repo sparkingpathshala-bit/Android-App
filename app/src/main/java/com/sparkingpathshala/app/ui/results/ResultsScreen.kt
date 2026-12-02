@@ -22,8 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
 import com.sparkingpathshala.app.ui.common.EmptyStateView
-import com.sparkingpathshala.app.ui.theme.PrimaryBlue
-import com.sparkingpathshala.app.ui.theme.SecondaryGold
+import com.sparkingpathshala.app.ui.theme.BrandPrimary
 import com.sparkingpathshala.app.ui.theme.SparkingIconBox
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -58,7 +57,7 @@ fun ResultsScreen(
     val averageScore = remember(results) {
         val validResults = results.filter { it.maxMarks > 0 }
         if (validResults.isNotEmpty()) {
-            (validResults.sumOf { it.marksObtained.toDouble() / it.maxMarks } / validResults.size * 100).toInt()
+            (validResults.sumOf { it.marksObtained / it.maxMarks } / validResults.size * 100).toInt()
         } else 0
     }
 
@@ -82,7 +81,7 @@ fun ResultsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = PrimaryBlue,
+                    containerColor = BrandPrimary,
                     titleContentColor = Color.White,
                     navigationIconContentColor = Color.White
                 )
@@ -209,7 +208,7 @@ fun ResultsScreen(
                                     ) {
                                         CircularProgressIndicator(
                                             progress = { averageScore / 100f },
-                                            color = PrimaryBlue,
+                                            color = BrandPrimary,
                                             trackColor = MaterialTheme.colorScheme.surfaceVariant,
                                             strokeWidth = 7.dp,
                                             modifier = Modifier.fillMaxSize()
@@ -263,7 +262,7 @@ fun ResultsScreen(
                                 ) {
                                     Text(text = selectedMonth, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = BrandPrimary, modifier = Modifier.size(16.dp))
                                 }
                             }
 
@@ -321,8 +320,8 @@ fun ResultsScreen(
                                 ) {
                                     SparkingIconBox(
                                         icon = Icons.Default.Assessment,
-                                        containerColor = PrimaryBlue.copy(alpha = 0.1f),
-                                        iconTint = PrimaryBlue,
+                                        containerColor = BrandPrimary.copy(alpha = 0.1f),
+                                        iconTint = BrandPrimary,
                                         boxSize = 40.dp,
                                         iconSize = 22.dp,
                                         cornerRadius = 12.dp

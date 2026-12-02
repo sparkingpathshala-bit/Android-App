@@ -1,9 +1,7 @@
 package com.sparkingpathshala.app.ui.common
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Inbox
@@ -17,18 +15,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.sparkingpathshala.app.ui.theme.PrimaryBlue
-import com.sparkingpathshala.app.ui.theme.SecondaryGold
-import com.sparkingpathshala.app.ui.theme.RealisticButton
-import com.sparkingpathshala.app.ui.theme.RealisticOutlinedButton
 import com.sparkingpathshala.app.ui.theme.SparkingIconBox
-import com.sparkingpathshala.app.utils.AppConstants
-import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.DeleteForever
 
 /**
- * Standard confirmation dialog for logging out with modern human craft.
+ * Standard confirmation dialog for logging out.
  */
 @Composable
 fun LogoutConfirmationDialog(
@@ -155,129 +147,26 @@ fun DeleteAccountConfirmationDialog(
 }
 
 /**
- * Generic action confirmation dialog (e.g. Delete Item, Remove Student, Discard Changes).
- */
-@Composable
-fun ConfirmActionDialog(
-    show: Boolean,
-    title: String,
-    message: String,
-    confirmLabel: String = "Confirm",
-    isDestructive: Boolean = true,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit
-) {
-    if (!show) return
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(22.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        icon = {
-            SparkingIconBox(
-                icon = Icons.Default.WarningAmber,
-                containerColor = if (isDestructive) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
-                iconTint = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                boxSize = 48.dp,
-                iconSize = 24.dp,
-                cornerRadius = 16.dp
-            )
-        },
-        title = {
-            Text(
-                text = title,
-                fontWeight = FontWeight.Bold,
-                fontSize = 19.sp,
-                color = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center
-            )
-        },
-        text = {
-            Text(
-                text = message,
-                fontSize = 14.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                lineHeight = 20.sp,
-                textAlign = TextAlign.Center
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onDismiss()
-                    onConfirm()
-                },
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                )
-            ) {
-                Text(confirmLabel, fontWeight = FontWeight.Bold, color = Color.White)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shape = RoundedCornerShape(12.dp)) {
-                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    )
-}
-
-/**
- * Reusable Class Selector Chips Row (All, Class 1 ... Class 12).
- */
-@Composable
-fun ClassSelectorChipsRow(
-    selectedClass: String,
-    onClassSelected: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    options: List<String> = AppConstants.CLASS_OPTIONS_WITH_ALL
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        options.forEach { cls ->
-            val isSelected = cls == selectedClass
-            FilterChip(
-                selected = isSelected,
-                onClick = { onClassSelected(cls) },
-                label = {
-                    Text(
-                        text = cls,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                        fontSize = 12.sp
-                    )
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = PrimaryBlue,
-                    selectedLabelColor = Color.White,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                ),
-                shape = RoundedCornerShape(20.dp)
-            )
-        }
-    }
-}
-
-/**
- * Reusable Empty State Placeholder with Human-Crafted Visual Warmth.
+ * Reusable empty-state placeholder for lists and filtered views.
  */
 @Composable
 fun EmptyStateView(
     title: String,
+    modifier: Modifier = Modifier,
     subtitle: String? = null,
     icon: ImageVector = Icons.Default.Inbox,
     actionLabel: String? = null,
     onActionClick: (() -> Unit)? = null,
-    onAction: (() -> Unit)? = null,
-    modifier: Modifier = Modifier.fillMaxWidth().padding(32.dp)
+    onAction: (() -> Unit)? = null
 ) {
     val finalAction = onAction ?: onActionClick
+    val resolvedModifier = if (modifier == Modifier) {
+        Modifier.fillMaxWidth().padding(32.dp)
+    } else {
+        modifier
+    }
     Column(
-        modifier = modifier,
+        modifier = resolvedModifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -338,30 +227,7 @@ fun RequiredFieldLabel(
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(text = label, fontWeight = FontWeight.Bold, color = textColor, fontSize = fontSize.sp)
-        Text(text = " *", fontWeight = FontWeight.Bold, color = Color.Red, fontSize = fontSize.sp)
-    }
-}
-
-/**
- * Standard centered loading indicator
- */
-@Composable
-fun CenteredLoadingIndicator(
-    modifier: Modifier = Modifier.fillMaxSize(),
-    color: Color = SecondaryGold,
-    message: String? = null
-) {
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator(color = color)
-            if (!message.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(text = message, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
-            }
-        }
+        Text(text = " *", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error, fontSize = fontSize.sp)
     }
 }
 

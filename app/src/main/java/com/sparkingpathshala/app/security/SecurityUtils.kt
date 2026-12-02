@@ -2,27 +2,16 @@ package com.sparkingpathshala.app.security
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
-import android.os.Build
 import android.os.Debug
 import java.io.File
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.security.MessageDigest
 
 object SecurityUtils {
 
     /**
-     * Performs a suite of runtime security checks to detect:
-     * - Connected debuggers
-     * - Rooted environment
-     * - Emulator execution
-     * - Debuggable flags in release builds
-     *
-     * Returns true if any security threat is detected, false otherwise.
+     * Checks release build integrity (debugger / manifest debuggable tampering) without fragile
+     * client-side root path heuristics. Server-critical flows use [PlayIntegrityManager].
      */
     fun detectSecurityThreats(context: Context): Boolean {
-        // Enforce anti-tampering and debugger checks on production/release builds.
-        // Emulators are permitted to allow Google Play Pre-Launch automated testing.
         if (!isAppDebuggable(context)) {
             if (isDebuggerConnected() || isReleaseBuildRunningInDebugMode(context)) {
                 return true
@@ -59,91 +48,17 @@ object SecurityUtils {
         return !com.sparkingpathshala.app.BuildConfig.DEBUG && isAppDebuggable(context)
     }
 
-    /**
-     * Detects if the device is rooted using multiple verification layers.
-     */
-    fun isRooted(): Boolean {
-        // Test-keys check
-        val buildTags = Build.TAGS
-        if (buildTags != null && buildTags.contains("test-keys")) {
-            return true
-        }
-
-        // Common SU binary location check
-        val paths = arrayOf(
-            "/system/app/Superuser.apk",
-            "/sbin/su",
-            "/system/bin/su",
-            "/system/xbin/su",
-            "/data/local/xbin/su",
-            "/data/local/bin/su",
-            "/system/sd/xbin/su",
-            "/system/bin/failsafe/su",
-            "/data/local/su",
-            "/su/bin/su"
-        )
-        for (path in paths) {
-            if (File(path).exists()) {
-                return true
-            }
-        }
-
-        // Execute "su" check
-        var process: Process? = null
-        try {
-            process = Runtime.getRuntime().exec(arrayOf("/system/xbin/which", "su"))
-            val reader = BufferedReader(InputStreamReader(process.inputStream))
-            if (reader.readLine() != null) {
-                return true
-            }
-        } catch (t: Throwable) {
-            // Ignore
-        } finally {
-            process?.destroy()
-        }
-
-        return false
-    }
-
-    /**
-     * Detects if the app is running on a virtual device (emulator).
-     */
-    fun isRunningOnEmulator(): Boolean {
-        val fingerprint = Build.FINGERPRINT ?: ""
-        val model = Build.MODEL ?: ""
-        val manufacturer = Build.MANUFACTURER ?: ""
-        val hardware = Build.HARDWARE ?: ""
-        val device = Build.DEVICE ?: ""
-        val product = Build.PRODUCT ?: ""
-        val board = Build.BOARD ?: ""
-
-        return (fingerprint.startsWith("generic")
-                || fingerprint.startsWith("unknown")
-                || model.contains("google_sdk")
-                || model.contains("Emulator")
-                || model.contains("Android SDK built for x86")
-                || manufacturer.contains("Genymotion")
-                || hardware.contains("goldfish")
-                || hardware.contains("ranchu")
-                || device.contains("generic")
-                || product.contains("sdk")
-                || product.contains("google_sdk")
-                || product.contains("sdk_x86")
-                || board.contains("nox")
-                || manufacturer.contains("Nox")
-                || product.contains("vbox86p")
-                || hardware.contains("nox")
-                || hardware.contains("vbox86"))
-    }
+    // Client-side root binary / Build.TAGS heuristics removed in favor of server-verified Play Integrity API.
 
     private const val ALGORITHM = "AES"
-    private const val CBC_TRANSFORMATION = "AES/CBC/PKCS5Padding"
     private const val GCM_TRANSFORMATION = "AES/GCM/NoPadding"
     private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
     private const val HW_KEY_ALIAS = "sparking_hw_auth_key"
     private const val GCM_IV_LENGTH = 12
     private const val GCM_TAG_LENGTH = 128
-    private val KEY = byteArrayOf(115, 112, 97, 114, 107, 105, 110, 103, 112, 97, 116, 104, 115, 104, 97, 108)
+
+    @Volatile
+    private var ephemeralJvmTestKey: javax.crypto.SecretKey? = null
 
     private fun isAndroidKeyStoreAvailable(): Boolean {
         return try {
@@ -155,17 +70,23 @@ object SecurityUtils {
         }
     }
 
-    @Synchronized
-    private fun getOrCreateHardwareKey(): javax.crypto.SecretKey {
-        val keyStore = java.security.KeyStore.getInstance(KEYSTORE_PROVIDER)
-        keyStore.load(null)
-        if (keyStore.containsAlias(HW_KEY_ALIAS)) {
-            val entry = keyStore.getEntry(HW_KEY_ALIAS, null) as? java.security.KeyStore.SecretKeyEntry
-            if (entry != null) {
-                return entry.secretKey
-            }
-        }
+    private fun isJvmUnitTestRuntime(): Boolean {
+        val vmName = System.getProperty("java.vm.name") ?: ""
+        val runtimeName = System.getProperty("java.runtime.name") ?: ""
+        return !vmName.contains("Dalvik", ignoreCase = true) &&
+            !runtimeName.contains("Android", ignoreCase = true) &&
+            !isAndroidKeyStoreAvailable()
+    }
 
+    @Synchronized
+    private fun getOrCreateEphemeralJvmTestKey(): javax.crypto.SecretKey {
+        ephemeralJvmTestKey?.let { return it }
+        val keyGen = javax.crypto.KeyGenerator.getInstance(ALGORITHM)
+        keyGen.init(256, java.security.SecureRandom())
+        return keyGen.generateKey().also { ephemeralJvmTestKey = it }
+    }
+
+    private fun generateHardwareKey(keySize: Int): javax.crypto.SecretKey {
         val keyGenerator = javax.crypto.KeyGenerator.getInstance(
             android.security.keystore.KeyProperties.KEY_ALGORITHM_AES,
             KEYSTORE_PROVIDER
@@ -176,12 +97,54 @@ object SecurityUtils {
         )
             .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256)
+            .setKeySize(keySize)
             .setRandomizedEncryptionRequired(true)
             .build()
 
         keyGenerator.init(spec)
         return keyGenerator.generateKey()
+    }
+
+    @Synchronized
+    private fun getOrCreateHardwareKey(forceRegenerate: Boolean = false): javax.crypto.SecretKey {
+        val keyStore = java.security.KeyStore.getInstance(KEYSTORE_PROVIDER)
+        keyStore.load(null)
+        if (forceRegenerate) {
+            runCatching { keyStore.deleteEntry(HW_KEY_ALIAS) }
+        } else if (keyStore.containsAlias(HW_KEY_ALIAS)) {
+            val existingKey = try {
+                (keyStore.getKey(HW_KEY_ALIAS, null) as? javax.crypto.SecretKey)
+                    ?: (keyStore.getEntry(HW_KEY_ALIAS, null) as? java.security.KeyStore.SecretKeyEntry)?.secretKey
+            } catch (_: Exception) {
+                null
+            }
+            if (existingKey != null) {
+                return existingKey
+            }
+            // Corrupt or invalidated entry — delete cleanly before regenerating
+            runCatching { keyStore.deleteEntry(HW_KEY_ALIAS) }
+        }
+
+        return try {
+            generateHardwareKey(256)
+        } catch (e: Exception) {
+            if (e is java.security.GeneralSecurityException || e is java.security.ProviderException) {
+                runCatching { keyStore.deleteEntry(HW_KEY_ALIAS) }
+                generateHardwareKey(128)
+            } else {
+                throw e
+            }
+        }
+    }
+
+    private fun resolveAesGcmKey(): javax.crypto.SecretKey {
+        if (isAndroidKeyStoreAvailable()) {
+            return getOrCreateHardwareKey()
+        }
+        if (isJvmUnitTestRuntime()) {
+            return getOrCreateEphemeralJvmTestKey()
+        }
+        throw SecurityException("AndroidKeyStore unavailable; refusing insecure software/static fallback.")
     }
 
     private fun safeBase64Encode(bytes: ByteArray): String {
@@ -192,115 +155,66 @@ object SecurityUtils {
         }
     }
 
-    private fun safeBase64Decode(str: String): ByteArray {
+    fun safeBase64Decode(str: String): ByteArray {
         return try {
-            android.util.Base64.decode(str, android.util.Base64.NO_WRAP)
+            android.util.Base64.decode(str, android.util.Base64.DEFAULT)
         } catch (t: Throwable) {
-            java.util.Base64.getDecoder().decode(str)
+            java.util.Base64.getMimeDecoder().decode(str.trim())
         }
     }
 
+    private fun encryptWithKey(data: String, key: javax.crypto.SecretKey): String {
+        // AndroidKeyStore enforces setRandomizedEncryptionRequired(true) and forbids caller-supplied IVs
+        // in ENCRYPT_MODE, generating a hardware-random 12-byte IV accessible via cipher.iv.
+        val cipher = javax.crypto.Cipher.getInstance(GCM_TRANSFORMATION)
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key)
+        val encryptedBytes = cipher.doFinal(data.toByteArray(Charsets.UTF_8))
+        val iv = cipher.iv
+        require(iv != null && iv.size == GCM_IV_LENGTH) {
+            "Unexpected GCM IV length from cipher: ${iv?.size ?: -1}"
+        }
+        return "v3:" + safeBase64Encode(iv + encryptedBytes)
+    }
+
     /**
-     * Encrypts plaintext using Android Hardware KeyStore (AES-GCM-256) with random 12-byte IV.
-     * Eliminates deterministic ECB/CBC leakage and provides hardware-isolated key protection.
-     * Falls back seamlessly to software AES-GCM in JVM test environments or AES-CBC on legacy devices.
+     * Encrypts plaintext strictly using Hardware Keystore AES-GCM (v3:) with a random 12-byte IV.
+     * Self-heals stale/invalidated AndroidKeyStore entries once before failing closed with SecurityException
+     * (no CBC, ECB, or plaintext fallbacks).
      */
     fun encrypt(data: String): String {
         return try {
-            val iv = ByteArray(GCM_IV_LENGTH)
-            java.security.SecureRandom().nextBytes(iv)
-            val spec = javax.crypto.spec.GCMParameterSpec(GCM_TAG_LENGTH, iv)
-
-            val cipher = javax.crypto.Cipher.getInstance(GCM_TRANSFORMATION)
-            if (isAndroidKeyStoreAvailable()) {
-                val secretKey = getOrCreateHardwareKey()
-                cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, secretKey, spec)
+            encryptWithKey(data, resolveAesGcmKey())
+        } catch (e: Exception) {
+            if (isAndroidKeyStoreAvailable() &&
+                (e is java.security.GeneralSecurityException || e is java.security.ProviderException)
+            ) {
+                encryptWithKey(data, getOrCreateHardwareKey(forceRegenerate = true))
             } else {
-                val sha256Key = MessageDigest.getInstance("SHA-256").digest(KEY)
-                val secretKey = javax.crypto.spec.SecretKeySpec(sha256Key, ALGORITHM)
-                cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, secretKey, spec)
-            }
-            val encryptedBytes = cipher.doFinal(data.toByteArray(Charsets.UTF_8))
-            "v3:" + safeBase64Encode(iv + encryptedBytes)
-        } catch (e: Throwable) {
-            try {
-                encryptV2(data)
-            } catch (ex: Throwable) {
-                data
+                throw e
             }
         }
     }
 
     /**
-     * Legacy AES-CBC encryption with 16-byte random IV. Maintained for fallback and backward-compatibility tests.
+     * Decrypts v3: Hardware Keystore AES-256-GCM ciphertexts only.
+     * Rejects legacy v2:/ECB/plaintext tokens by returning "" so callers force clean re-authentication.
      */
-    fun encryptV2(data: String): String {
-        val secretKey = javax.crypto.spec.SecretKeySpec(KEY, ALGORITHM)
-        val iv = ByteArray(16)
-        java.security.SecureRandom().nextBytes(iv)
-        val ivSpec = javax.crypto.spec.IvParameterSpec(iv)
-
-        val cipher = javax.crypto.Cipher.getInstance(CBC_TRANSFORMATION)
-        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, secretKey, ivSpec)
-        val encryptedBytes = cipher.doFinal(data.toByteArray(Charsets.UTF_8))
-        val combined = iv + encryptedBytes
-        return "v2:" + safeBase64Encode(combined)
-    }
-
-    /**
-     * Decrypts ciphertext with support for Hardware Keystore AES-GCM (v3:), modern CBC (v2:), and legacy ECB fallback.
-     */
-    @android.annotation.SuppressLint("GetInstance")
     fun decrypt(encryptedData: String): String {
-        if (encryptedData.isBlank()) return ""
+        if (encryptedData.isBlank() || !encryptedData.startsWith("v3:")) return ""
         return try {
-            when {
-                encryptedData.startsWith("v3:") -> {
-                    val clean = encryptedData.substringAfter("v3:")
-                    val combined = safeBase64Decode(clean)
-                    if (combined.size <= GCM_IV_LENGTH) return encryptedData
-                    val iv = combined.copyOfRange(0, GCM_IV_LENGTH)
-                    val cipherBytes = combined.copyOfRange(GCM_IV_LENGTH, combined.size)
-                    val spec = javax.crypto.spec.GCMParameterSpec(GCM_TAG_LENGTH, iv)
+            val clean = encryptedData.substringAfter("v3:")
+            val combined = safeBase64Decode(clean)
+            if (combined.size <= GCM_IV_LENGTH) return ""
+            val iv = combined.copyOfRange(0, GCM_IV_LENGTH)
+            val cipherBytes = combined.copyOfRange(GCM_IV_LENGTH, combined.size)
+            val spec = javax.crypto.spec.GCMParameterSpec(GCM_TAG_LENGTH, iv)
 
-                    val cipher = javax.crypto.Cipher.getInstance(GCM_TRANSFORMATION)
-                    if (isAndroidKeyStoreAvailable()) {
-                        val secretKey = getOrCreateHardwareKey()
-                        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, secretKey, spec)
-                    } else {
-                        val sha256Key = MessageDigest.getInstance("SHA-256").digest(KEY)
-                        val secretKey = javax.crypto.spec.SecretKeySpec(sha256Key, ALGORITHM)
-                        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, secretKey, spec)
-                    }
-                    val decrypted = cipher.doFinal(cipherBytes)
-                    String(decrypted, Charsets.UTF_8)
-                }
-                encryptedData.startsWith("v2:") -> {
-                    val clean = encryptedData.substringAfter("v2:")
-                    val combined = safeBase64Decode(clean)
-                    if (combined.size < 16) return encryptedData
-                    val iv = combined.copyOfRange(0, 16)
-                    val cipherBytes = combined.copyOfRange(16, combined.size)
-                    val ivSpec = javax.crypto.spec.IvParameterSpec(iv)
-
-                    val secretKey = javax.crypto.spec.SecretKeySpec(KEY, ALGORITHM)
-                    val cipher = javax.crypto.Cipher.getInstance(CBC_TRANSFORMATION)
-                    cipher.init(javax.crypto.Cipher.DECRYPT_MODE, secretKey, ivSpec)
-                    val decrypted = cipher.doFinal(cipherBytes)
-                    String(decrypted, Charsets.UTF_8)
-                }
-                else -> {
-                    // Legacy ECB fallback for previously saved tokens
-                    val secretKey = javax.crypto.spec.SecretKeySpec(KEY, ALGORITHM)
-                    val cipher = javax.crypto.Cipher.getInstance("AES/ECB/PKCS5Padding")
-                    cipher.init(javax.crypto.Cipher.DECRYPT_MODE, secretKey)
-                    val decodedBytes = safeBase64Decode(encryptedData)
-                    val decryptedBytes = cipher.doFinal(decodedBytes)
-                    String(decryptedBytes, Charsets.UTF_8)
-                }
-            }
-        } catch (e: Exception) {
-            encryptedData
+            val cipher = javax.crypto.Cipher.getInstance(GCM_TRANSFORMATION)
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE, resolveAesGcmKey(), spec)
+            val decrypted = cipher.doFinal(cipherBytes)
+            String(decrypted, Charsets.UTF_8)
+        } catch (_: Throwable) {
+            ""
         }
     }
 
@@ -374,30 +288,7 @@ object SecurityUtils {
         return sdf.format(java.util.Date(timestamp))
     }
 
-    /**
-     * Provides Hardware-backed EncryptedSharedPreferences using Android KeyStore and AES256-GCM.
-     * Complies with ultra-high security and compliance standards.
-     */
-    @Suppress("DEPRECATION")
-    fun getEncryptedSharedPreferences(context: Context, fileName: String = "sparking_secure_prefs"): android.content.SharedPreferences {
-        val appContext = context.applicationContext ?: context
-        return try {
-            val masterKey = androidx.security.crypto.MasterKey.Builder(appContext)
-                .setKeyScheme(androidx.security.crypto.MasterKey.KeyScheme.AES256_GCM)
-                .build()
-
-            androidx.security.crypto.EncryptedSharedPreferences.create(
-                appContext,
-                fileName,
-                masterKey,
-                androidx.security.crypto.EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                androidx.security.crypto.EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
-        } catch (e: Exception) {
-            // Graceful fallback if Android Keystore is unavailable or running inside headless test JVM
-            appContext.getSharedPreferences(fileName, Context.MODE_PRIVATE)
-        }
-    }
+    // Legacy EncryptedSharedPreferences helper removed in favor of SecurePreferencesStore (DataStore + Tink).
 
     /**
      * Checks if active network has internet capability.
@@ -413,55 +304,122 @@ object SecurityUtils {
         }
     }
 
-    data class NetworkTelemetryInfo(
-        val ipAddress: String,
-        val location: String,
-        val country: String
+    private val JWT_REGEX = Regex("""eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+""")
+    private val BEARER_REGEX = Regex("""(?i)\bBearer\s+[A-Za-z0-9._\-+/=]+""")
+    private val EMAIL_REGEX = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
+    private val IPV4_REGEX = Regex("""\b(?:\d{1,3}\.){3}\d{1,3}\b""")
+    private val HOST_REGEX = Regex("""(?i)\b[a-z0-9.-]*sparkingpathshala\.in\b""")
+    private val URL_REGEX = Regex("""(?i)https?://\S+""")
+    private val UNSAFE_ERROR_TOKENS = listOf(
+        "sparkingpathshala.in", "http://", "https://", "sqlite", "select ", "insert ",
+        "update ", "delete ", "exception", "throwable", "java.", "kotlin.", "javax.",
+        "android.", "okhttp", "retrofit", "gson", "ssl", "certificate", "x509",
+        "com.sparkingpathshala", "\tat ", "stacktrace", "localhost", "127.0.0.1"
     )
 
     /**
-     * Resolves the verified, real Public IP Address and Geo-location Country of the device.
-     * Guaranteed NO fake or hardcoded mock data.
-     * Uses fast HTTPS geo-ip resolution with graceful multi-tier fallbacks (ipwho.is -> ipify -> local interface).
+     * Produces a non-PII SHA-256 hex prefix for SharedPreferences keys so raw user IDs/emails
+     * are never persisted in plaintext preference key names.
      */
-    fun fetchRealNetworkTelemetry(context: Context): NetworkTelemetryInfo {
-        // 1. Check local network interface IP first as baseline
-        var localInterfaceIp: String? = null
-        try {
-            val interfaces = java.net.NetworkInterface.getNetworkInterfaces()
-            while (interfaces.hasMoreElements()) {
-                val iface = interfaces.nextElement()
-                if (iface.isLoopback || !iface.isUp) continue
-                val addresses = iface.inetAddresses
-                while (addresses.hasMoreElements()) {
-                    val addr = addresses.nextElement()
-                    if (!addr.isLoopbackAddress && addr is java.net.Inet4Address) {
-                        localInterfaceIp = addr.hostAddress
-                        break
-                    }
-                }
-                if (localInterfaceIp != null) break
+    fun opaquePrefsKeySuffix(identifier: String?): String {
+        val raw = identifier?.trim().orEmpty().ifBlank { "guest" }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(raw.toByteArray(Charsets.UTF_8))
+        return digest.take(12).joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * Redacts JWTs, Bearer tokens, emails, IPv4 addresses, URLs, and internal hostnames from diagnostics.
+     */
+    fun redactSensitiveText(text: String?): String {
+        if (text.isNullOrBlank()) return ""
+        return text
+            .replace(BEARER_REGEX, "Bearer [REDACTED]")
+            .replace(JWT_REGEX, "[REDACTED_TOKEN]")
+            .replace(EMAIL_REGEX, "[REDACTED_EMAIL]")
+            .replace(IPV4_REGEX, "[REDACTED_IP]")
+            .replace(URL_REGEX, "[REDACTED_URL]")
+            .replace(HOST_REGEX, "[REDACTED_HOST]")
+    }
+
+    /**
+     * Verifies a backend-provided error message is safe for direct display in user UI.
+     */
+    fun isSafeUserErrorMessage(msg: String?): Boolean {
+        if (msg.isNullOrBlank()) return false
+        val trimmed = msg.trim()
+        if (trimmed.length > 200) return false
+        if (IPV4_REGEX.containsMatchIn(trimmed) || URL_REGEX.containsMatchIn(trimmed)) return false
+        val lower = trimmed.lowercase(java.util.Locale.US)
+        return UNSAFE_ERROR_TOKENS.none { lower.contains(it) }
+    }
+
+    /**
+     * Extracts a sanitized message from an HTTP error response body if safe, otherwise returns [fallback].
+     */
+    fun extractSafeHttpErrorMessage(e: retrofit2.HttpException, fallback: String): String {
+        return try {
+            val errorBody = e.response()?.errorBody()?.string()
+            if (errorBody.isNullOrBlank()) return fallback
+            val obj = com.google.gson.JsonParser.parseString(errorBody).asJsonObject
+            val candidate = when {
+                obj.has("error") && !obj.get("error").isJsonNull -> obj.get("error").asString
+                obj.has("message") && !obj.get("message").isJsonNull -> obj.get("message").asString
+                else -> ""
             }
-        } catch (e: Exception) {
-            // Ignore
+            if (isSafeUserErrorMessage(candidate)) candidate.trim() else fallback
+        } catch (_: Exception) {
+            fallback
         }
+    }
 
-        val country = java.util.Locale.getDefault().displayCountry.ifBlank { "India" }
-
-        if (!isNetworkAvailable(context) && localInterfaceIp == null) {
-            return NetworkTelemetryInfo(
-                ipAddress = "Offline",
-                location = "$country (Offline)",
-                country = country
-            )
+    /**
+     * Masks arbitrary throwables so raw stack traces, SQL errors, SSL details, or internal hosts
+     * never leak to UI surfaces.
+     */
+    fun maskErrorMessage(e: Throwable, fallback: String): String {
+        val msg = e.localizedMessage ?: e.message ?: ""
+        return when {
+            e is java.net.UnknownHostException ||
+                msg.contains("Unable to resolve host", ignoreCase = true) ||
+                msg.contains("No address associated with hostname", ignoreCase = true) -> {
+                "You are currently offline. Displaying saved local materials."
+            }
+            e is java.net.SocketTimeoutException ||
+                e is java.io.InterruptedIOException ||
+                msg.contains("timeout", ignoreCase = true) -> {
+                "Connection timed out. Please check your network and retry."
+            }
+            e is javax.net.ssl.SSLException ||
+                e is java.security.cert.CertificateException -> {
+                "Secure connection could not be verified. Please check your device date/network and retry."
+            }
+            e is java.net.ConnectException ||
+                e is java.net.NoRouteToHostException -> {
+                "Unable to reach server. Please check your internet connection and retry."
+            }
+            e is java.io.IOException -> {
+                "Network communication error. Please check your connection and retry."
+            }
+            e is java.security.GeneralSecurityException ||
+                e is java.security.ProviderException ||
+                e is SecurityException -> {
+                "Unable to access device security keystore. Please retry or reinstall the app."
+            }
+            e is com.google.gson.JsonParseException -> {
+                "Unexpected server response format. Please retry or update the app."
+            }
+            e is retrofit2.HttpException -> {
+                when (e.code()) {
+                    401 -> "Session expired. Please log in again."
+                    403 -> extractSafeHttpErrorMessage(e, "You do not have permission to perform this action.")
+                    404 -> "Requested content was not found."
+                    429 -> "Too many requests. Please wait a moment and try again."
+                    in 400..499 -> extractSafeHttpErrorMessage(e, fallback)
+                    else -> fallback
+                }
+            }
+            else -> fallback
         }
-
-        val resolvedIp = localInterfaceIp ?: "127.0.0.1"
-        val locationStr = if (isNetworkAvailable(context)) country else "$country (Offline)"
-        return NetworkTelemetryInfo(
-            ipAddress = resolvedIp,
-            location = locationStr,
-            country = country
-        )
     }
 }

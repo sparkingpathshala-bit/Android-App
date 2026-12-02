@@ -25,11 +25,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sparkingpathshala.app.data.remote.AdminRecordPayload
 import com.sparkingpathshala.app.data.remote.AdminStudentInfo
+import com.sparkingpathshala.app.data.remote.UpdateStudentRequest
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
 import com.sparkingpathshala.app.ui.common.EmptyStateView
-import com.sparkingpathshala.app.ui.theme.PrimaryBlue
-import com.sparkingpathshala.app.ui.theme.SecondaryGold
+import com.sparkingpathshala.app.ui.theme.BrandAccent
+import com.sparkingpathshala.app.ui.theme.BrandPrimary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,7 +104,7 @@ fun AdminStudentsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = PrimaryBlue,
+                    containerColor = BrandPrimary,
                     titleContentColor = Color.White,
                     navigationIconContentColor = Color.White
                 )
@@ -112,7 +114,7 @@ fun AdminStudentsScreen(
             ExtendedFloatingActionButton(
                 text = { Text("Add Student", color = Color.White) },
                 icon = { Icon(Icons.Default.Add, contentDescription = "Add", tint = Color.White) },
-                containerColor = PrimaryBlue,
+                containerColor = BrandPrimary,
                 onClick = { showAddDialog = true }
             )
         }
@@ -139,9 +141,9 @@ fun AdminStudentsScreen(
                     },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = SecondaryGold,
-                        focusedLabelColor = SecondaryGold,
-                        cursorColor = SecondaryGold
+                        focusedBorderColor = BrandAccent,
+                        focusedLabelColor = BrandAccent,
+                        cursorColor = BrandAccent
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -161,7 +163,7 @@ fun AdminStudentsScreen(
                             onClick = { selectedClassFilter = cls },
                             label = { Text(cls, fontSize = 12.sp) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = PrimaryBlue,
+                                selectedContainerColor = BrandPrimary,
                                 selectedLabelColor = Color.White
                             )
                         )
@@ -170,7 +172,7 @@ fun AdminStudentsScreen(
 
                 if (isLoading) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = PrimaryBlue)
+                        CircularProgressIndicator(color = BrandPrimary)
                     }
                 } else if (filteredStudents.isEmpty()) {
                     EmptyStateView(
@@ -247,8 +249,8 @@ fun AdminStudentsScreen(
                 EditStudentDialog(
                     student = currentStudent,
                     onDismiss = { showEditDialog = false },
-                    onSave = { updatedMap ->
-                        viewModel.updateStudent(currentStudent.id, updatedMap) { result ->
+                    onSave = { updatedRequest ->
+                        viewModel.updateStudent(currentStudent.id, updatedRequest) { result ->
                             if (result.isSuccess) {
                                 Toast.makeText(context, "Student Details Updated!", Toast.LENGTH_SHORT).show()
                                 showEditDialog = false
@@ -266,14 +268,14 @@ fun AdminStudentsScreen(
                 AddStudentDialog(
                     onDismiss = { showAddDialog = false },
                     onAdd = { name, email, classLevel, mobile, monthlyFee ->
-                        val data = mapOf(
-                            "name" to name,
-                            "email" to email,
-                            "classSelection" to classLevel,
-                            "mobile" to mobile,
-                            "monthlyFee" to monthlyFee
+                        val payload = AdminRecordPayload.Student(
+                            name = name,
+                            email = email,
+                            classSelection = classLevel,
+                            mobile = mobile,
+                            monthlyFee = monthlyFee
                         )
-                        viewModel.addAdminRecord("students", data) { result ->
+                        viewModel.addAdminRecord(payload) { result ->
                             if (result.isSuccess) {
                                 Toast.makeText(context, "Student Added Successfully!", Toast.LENGTH_SHORT).show()
                                 showAddDialog = false
@@ -297,7 +299,7 @@ fun StudentRowItem(
     onDelete: () -> Unit
 ) {
     val isLocked = student.status == "inactive"
-    val borderColor = if (isLocked) Color.Red.copy(alpha = 0.6f) else PrimaryBlue.copy(alpha = 0.15f)
+    val borderColor = if (isLocked) Color.Red.copy(alpha = 0.6f) else BrandPrimary.copy(alpha = 0.15f)
 
     Card(
         modifier = Modifier
@@ -395,8 +397,8 @@ fun StudentRowItem(
 
                 OutlinedButton(
                     onClick = onEdit,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, PrimaryBlue),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, BrandPrimary),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandPrimary),
                     shape = CircleShape,
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(vertical = 8.dp)
@@ -448,7 +450,7 @@ fun StudentRowItem(
 fun EditStudentDialog(
     student: AdminStudentInfo,
     onDismiss: () -> Unit,
-    onSave: (Map<String, Any>) -> Unit
+    onSave: (UpdateStudentRequest) -> Unit
 ) {
     var name by remember { mutableStateOf(student.name) }
     var email by remember { mutableStateOf(student.email) }
@@ -459,7 +461,7 @@ fun EditStudentDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit Student Profile", fontWeight = FontWeight.Bold, color = PrimaryBlue) },
+        title = { Text("Edit Student Profile", fontWeight = FontWeight.Bold, color = BrandPrimary) },
         text = {
             Column(
                 modifier = Modifier
@@ -482,17 +484,17 @@ fun EditStudentDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val map = mapOf(
-                        "name" to name.trim(),
-                        "email" to email.trim(),
-                        "classSelection" to classSelection.trim(),
-                        "mobile" to mobile.trim(),
-                        "monthlyFee" to (monthlyFee.toDoubleOrNull() ?: 0.0),
-                        "status" to if (status == "active") "approved" else status
+                    val request = UpdateStudentRequest(
+                        name = name.trim(),
+                        email = email.trim(),
+                        classSelection = classSelection.trim(),
+                        mobile = mobile.trim(),
+                        monthlyFee = monthlyFee.toDoubleOrNull() ?: 0.0,
+                        status = if (status == "active") "approved" else status
                     )
-                    onSave(map)
+                    onSave(request)
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)
             ) {
                 Text("Save Changes", color = Color.White)
             }
@@ -518,7 +520,7 @@ fun AddStudentDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add New Student", fontWeight = FontWeight.Bold, color = PrimaryBlue) },
+        title = { Text("Add New Student", fontWeight = FontWeight.Bold, color = BrandPrimary) },
         text = {
             Column(
                 modifier = Modifier
@@ -545,7 +547,7 @@ fun AddStudentDialog(
                         onAdd(name.trim(), email.trim(), classLevel.trim(), mobile.trim(), monthlyFee.toDoubleOrNull() ?: 0.0)
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)
             ) {
                 Text("Create Student", color = Color.White)
             }

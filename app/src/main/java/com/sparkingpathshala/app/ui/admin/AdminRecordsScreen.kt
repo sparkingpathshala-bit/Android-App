@@ -25,10 +25,11 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import com.sparkingpathshala.app.data.local.isAdmin
 import com.sparkingpathshala.app.data.remote.AdminRecord
+import com.sparkingpathshala.app.data.remote.AdminRecordPayload
 import com.sparkingpathshala.app.data.remote.AdminStudentInfo
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
 import com.sparkingpathshala.app.ui.common.EmptyStateView
-import com.sparkingpathshala.app.ui.theme.PrimaryBlue
+import com.sparkingpathshala.app.ui.theme.BrandPrimary
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -161,7 +162,7 @@ fun AdminRecordsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = PrimaryBlue,
+                    containerColor = BrandPrimary,
                     titleContentColor = Color.White,
                     navigationIconContentColor = Color.White
                 )
@@ -172,7 +173,7 @@ fun AdminRecordsScreen(
                 ExtendedFloatingActionButton(
                     text = { Text("Add Entry", color = Color.White, fontWeight = FontWeight.Bold) },
                     icon = { Icon(Icons.Default.Add, contentDescription = "Add", tint = Color.White) },
-                    containerColor = PrimaryBlue,
+                    containerColor = BrandPrimary,
                     onClick = { 
                         editingRecord = null
                         showAddDialog = true 
@@ -198,7 +199,7 @@ fun AdminRecordsScreen(
             PrimaryTabRow(
                 selectedTabIndex = selectedTab,
                 containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = PrimaryBlue
+                contentColor = BrandPrimary
             ) {
                 tabs.forEachIndexed { index, title ->
                     Tab(
@@ -222,7 +223,7 @@ fun AdminRecordsScreen(
                         Icon(
                             Icons.Default.LockClock,
                             contentDescription = null,
-                            tint = PrimaryBlue,
+                            tint = BrandPrimary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -278,7 +279,7 @@ fun AdminRecordsScreen(
                             },
                             label = { Text(cls, fontSize = 12.sp) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = PrimaryBlue,
+                                selectedContainerColor = BrandPrimary,
                                 selectedLabelColor = Color.White
                             )
                         )
@@ -349,7 +350,7 @@ fun AdminRecordsScreen(
                         Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                          text = "Access Locked: Only Sajjan Mallik (Primary Billing Admin) can modify fees data.",
+                          text = "Access Locked: Only an authorized Billing Administrator can modify fees records.",
                           color = MaterialTheme.colorScheme.onErrorContainer,
                           fontSize = 12.sp,
                           fontWeight = FontWeight.Medium
@@ -360,7 +361,7 @@ fun AdminRecordsScreen(
 
             if (isLoading) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = PrimaryBlue)
+                    CircularProgressIndicator(color = BrandPrimary)
                 }
             } else if (filteredRecords.isEmpty()) {
                 EmptyStateView(
@@ -466,7 +467,7 @@ fun AdminRecordsScreen(
             onSubmit = { payload ->
                 showAddDialog = false
                 if (editingRecord == null) {
-                    viewModel.addAdminRecord(currentType, payload) { result ->
+                    viewModel.addAdminRecord(payload) { result ->
                         if (result.isSuccess) {
                             scope.launch { snackbarHostState.showSnackbar("Record created successfully.") }
                             viewModel.syncAll()
@@ -478,7 +479,7 @@ fun AdminRecordsScreen(
                 } else {
                     val recordId = editingRecord?.id
                     if (recordId != null) {
-                        viewModel.updateAdminRecord(currentType, recordId, payload) { result ->
+                        viewModel.updateAdminRecord(recordId, payload) { result ->
                             if (result.isSuccess) {
                                 scope.launch { snackbarHostState.showSnackbar("Record updated successfully.") }
                                 viewModel.syncAll()
@@ -520,7 +521,7 @@ fun RecordItemRow(
                     text = record.studentEmail,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
-                    color = PrimaryBlue
+                    color = BrandPrimary
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 
@@ -582,7 +583,7 @@ fun RecordDialog(
     students: List<AdminStudentInfo>,
     todayDate: String,
     onDismiss: () -> Unit,
-    onSubmit: (Map<String, Any>) -> Unit
+    onSubmit: (AdminRecordPayload) -> Unit
 ) {
     var studentEmail by remember { mutableStateOf(record?.studentEmail ?: "") }
     var selectedClassByAdmin by remember { mutableStateOf("Class 10") }
@@ -625,7 +626,7 @@ fun RecordDialog(
             Text(
                 text = if (record == null) "Add New $type" else "Edit $type",
                 fontWeight = FontWeight.Bold,
-                color = PrimaryBlue
+                color = BrandPrimary
             )
         },
         text = {
@@ -847,36 +848,40 @@ fun RecordDialog(
         },
         confirmButton = {
             Button(
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary),
                 onClick = {
-                    if (studentEmail.isBlank()) return@Button
-                    val map = mutableMapOf<String, Any>()
-                    map["student_email"] = studentEmail.trim()
-                    
-                    when (type) {
-                        "attendance" -> {
-                            map["date"] = todayDate
-                            map["status"] = status
-                        }
-                        "test_results" -> {
-                            map["subject"] = subject
-                            map["exam_date"] = examDate
-                            map["marks_obtained"] = marksObtained.toDoubleOrNull() ?: 0.0
-                            map["max_marks"] = maxMarks.toDoubleOrNull() ?: 100.0
-                        }
-                        "fees" -> {
-                            map["month"] = month
-                            map["total_due"] = totalDue.toDoubleOrNull() ?: 1500.0
-                            map["amount_paid"] = amountPaid.toDoubleOrNull() ?: 0.0
-                            map["payment_date"] = paymentDate
-                            map["status"] = feeStatus
-                            map["adjusted_amount"] = adjustedAmount.toDoubleOrNull() ?: 0.0
-                            map["remarks"] = remarks
-                            map["payment_mode"] = paymentMode
-                            if (txnRef.isNotBlank()) map["transaction_reference_number"] = txnRef
-                        }
+                    val trimmedEmail = studentEmail.trim()
+                    if (trimmedEmail.isBlank()) return@Button
+                    val payload: AdminRecordPayload? = when (type) {
+                        "attendance" -> AdminRecordPayload.Attendance(
+                            studentEmail = trimmedEmail,
+                            date = todayDate,
+                            status = status
+                        )
+                        "test_results" -> AdminRecordPayload.TestResult(
+                            studentEmail = trimmedEmail,
+                            subject = subject,
+                            examDate = examDate,
+                            marksObtained = marksObtained.toDoubleOrNull() ?: 0.0,
+                            maxMarks = maxMarks.toDoubleOrNull() ?: 100.0
+                        )
+                        "fees" -> AdminRecordPayload.Fee(
+                            studentEmail = trimmedEmail,
+                            month = month,
+                            totalDue = totalDue.toDoubleOrNull() ?: 1500.0,
+                            amountPaid = amountPaid.toDoubleOrNull() ?: 0.0,
+                            paymentDate = paymentDate,
+                            status = feeStatus,
+                            adjustedAmount = adjustedAmount.toDoubleOrNull() ?: 0.0,
+                            remarks = remarks,
+                            paymentMode = paymentMode,
+                            transactionReferenceNumber = txnRef.ifBlank { null }
+                        )
+                        else -> null
                     }
-                    onSubmit(map)
+                    if (payload != null) {
+                        onSubmit(payload)
+                    }
                 }
             ) {
                 Text("Submit", color = Color.White, fontWeight = FontWeight.Bold)

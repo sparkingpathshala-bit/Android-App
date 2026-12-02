@@ -10,7 +10,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -64,7 +63,7 @@ fun QuizListScreen(
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = PrimaryBlue,
+                        containerColor = BrandPrimary,
                         titleContentColor = Color.White,
                         navigationIconContentColor = Color.White
                     )
@@ -93,7 +92,7 @@ fun QuizListScreen(
                             imageVector = Icons.Default.AdminPanelSettings,
                             contentDescription = null,
                             modifier = Modifier.size(56.dp),
-                            tint = PrimaryBlue
+                            tint = BrandPrimary
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
@@ -113,7 +112,7 @@ fun QuizListScreen(
                         Spacer(modifier = Modifier.height(24.dp))
                         Button(
                             onClick = onNavigateToAdminQuizzes,
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                            colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -160,11 +159,10 @@ fun QuizListScreen(
         else classQuizzes.filter { it.subject == selectedFilterSubject }
     }
 
-    // Practice Quiz configuration state
-    val isDark = isSystemInDarkTheme()
-    val brandColor = if (isDark) SecondaryGold else PrimaryBlue
-    val cardBg = if (isDark) Color(0xFF251A1A) else Color.White
-    val cardBorderColor = if (isDark) SecondaryGold.copy(alpha = 0.3f) else PrimaryBlue.copy(alpha = 0.15f)
+    val isDark = LocalThemeIsDark.current
+    val brandColor = if (isDark) BrandAccent else BrandPrimary
+    val cardBg = MaterialTheme.colorScheme.surface
+    val cardBorderColor = if (isDark) BrandAccent.copy(alpha = 0.3f) else BrandPrimary.copy(alpha = 0.15f)
 
     val streams = remember { listOf("All", "PCM", "PCB", "Arts", "Commerce") }
     var selectedStream by remember { mutableStateOf("All") }
@@ -212,7 +210,7 @@ fun QuizListScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = PrimaryBlue,
+                    containerColor = BrandPrimary,
                     titleContentColor = Color.White,
                     navigationIconContentColor = Color.White
                 )
@@ -251,7 +249,7 @@ fun QuizListScreen(
                             Icon(
                                 imageVector = Icons.Default.AutoAwesome,
                                 contentDescription = null,
-                                tint = SecondaryGold,
+                                tint = BrandAccent,
                                 modifier = Modifier.size(24.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -450,11 +448,11 @@ fun QuizListScreen(
 
                         Spacer(modifier = Modifier.height(20.dp))
 
-                        RealisticButton(
+                        AppPrimaryButton(
                             onClick = { 
                                 onNavigateToPlayQuiz("practice_${enrolledClass}_${selectedPracticeSubject}_$selectedQuestionCount")
                             },
-                            containerColor = if (isDark) SecondaryGold else PrimaryBlue,
+                            containerColor = if (isDark) BrandAccent else BrandPrimary,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp)
@@ -594,9 +592,9 @@ fun QuizCardItem(
             Spacer(modifier = Modifier.height(12.dp))
 
             val isAttempted = quiz.id != "practice_quiz" && quiz.attempted
-            RealisticButton(
+            AppPrimaryButton(
                 onClick = onStart,
-                containerColor = if (isAttempted) Color(0xFF2E7D32) else PrimaryBlue,
+                containerColor = if (isAttempted) Color(0xFF2E7D32) else BrandPrimary,
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth().height(46.dp)
             ) {
@@ -619,6 +617,7 @@ fun QuizPlayScreen(
     quizId: String,
     onBack: () -> Unit
 ) {
+    com.sparkingpathshala.app.security.SensitiveAccessibilityGuard()
     val context = LocalContext.current
     var retryTrigger by rememberSaveable { mutableIntStateOf(0) }
     val questionsFlow = remember(quizId, retryTrigger) { viewModel.getQuestionsForQuiz(context, quizId) }
@@ -687,7 +686,7 @@ fun QuizPlayScreen(
             } else {
                 val userId = currentUser?.id ?: "guest"
                 val prefs = context.getSharedPreferences("sparking_quiz_prefs", android.content.Context.MODE_PRIVATE)
-                val seenKey = "seen_questions_${userId}_${quizId}"
+                val seenKey = "seen_questions_${com.sparkingpathshala.app.security.SecurityUtils.opaquePrefsKeySuffix(userId)}_${quizId}"
                 val seenSet = prefs.getStringSet(seenKey, emptySet()) ?: emptySet()
 
                 // 2. Filter out previously seen questions to ensure freshness
@@ -776,8 +775,15 @@ fun QuizPlayScreen(
                     }
                     activeQuestions = activeQuestions.map { current ->
                         val graded = gradedEntities.find { it.id == current.id }
-                        if (graded != null && graded.explanation.isNotBlank() && graded.explanation != "N/A") {
-                            current.copy(explanation = graded.explanation)
+                        if (graded != null) {
+                            current.copy(
+                                correctAnswer = graded.correctAnswer,
+                                explanation = if (graded.explanation.isNotBlank() && graded.explanation != "N/A") {
+                                    graded.explanation
+                                } else {
+                                    current.explanation
+                                }
+                            )
                         } else {
                             current
                         }
@@ -787,22 +793,15 @@ fun QuizPlayScreen(
 
                     val userId = currentUser?.id ?: "guest"
                     val prefs = context.getSharedPreferences("sparking_quiz_prefs", android.content.Context.MODE_PRIVATE)
-                    val seenKey = "seen_questions_${userId}_${quizId}"
+                    val seenKey = "seen_questions_${com.sparkingpathshala.app.security.SecurityUtils.opaquePrefsKeySuffix(userId)}_${quizId}"
                     val seenSet = prefs.getStringSet(seenKey, emptySet())?.toMutableSet() ?: mutableSetOf()
                     seenSet.addAll(activeQuestions.map { it.id })
                     prefs.edit { putStringSet(seenKey, seenSet) }
                 }.onFailure { err ->
-                    val msg = if (err is retrofit2.HttpException) {
-                        try {
-                            val errorBody = err.response()?.errorBody()?.string()
-                            val json = org.json.JSONObject(errorBody ?: "")
-                            json.optString("error", "HTTP ${err.code()} Error")
-                        } catch (e: Exception) {
-                            err.localizedMessage ?: "Unknown HTTP Error"
-                        }
-                    } else {
-                        err.localizedMessage ?: "Submission failed"
-                    }
+                    val msg = com.sparkingpathshala.app.security.SecurityUtils.maskErrorMessage(
+                        err,
+                        "Quiz submission failed. Please retry."
+                    )
                     Toast.makeText(context, "Submission failed: $msg", Toast.LENGTH_LONG).show()
                 }
             }
@@ -866,7 +865,7 @@ fun QuizPlayScreen(
     if (showExitConfirmation) {
         AlertDialog(
             onDismissRequest = { showExitConfirmation = false },
-            title = { Text("Exit Quiz?", fontWeight = FontWeight.Bold, color = PrimaryBlue) },
+            title = { Text("Exit Quiz?", fontWeight = FontWeight.Bold, color = BrandPrimary) },
             text = { Text("Are you sure you want to exit? Your answers and quiz progress will be lost.") },
             confirmButton = {
                 Button(
@@ -907,7 +906,7 @@ fun QuizPlayScreen(
                     verticalArrangement = Arrangement.Center
                 ) {
                     CircularProgressIndicator(
-                        color = SecondaryGold,
+                        color = BrandAccent,
                         modifier = Modifier.size(48.dp),
                         strokeWidth = 3.5.dp
                     )
@@ -928,9 +927,9 @@ fun QuizPlayScreen(
 
                     if (showOfflineOption) {
                         Spacer(modifier = Modifier.height(24.dp))
-                        RealisticButton(
+                        AppPrimaryButton(
                             onClick = { loadOfflineFallback() },
-                            containerColor = PrimaryBlue,
+                            containerColor = BrandPrimary,
                             modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
                             Text("Start Immediately (Offline Bank)", fontWeight = FontWeight.Bold, color = Color.White)
@@ -951,9 +950,9 @@ fun QuizPlayScreen(
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator(color = SecondaryGold)
+                CircularProgressIndicator(color = BrandAccent)
                 Spacer(modifier = Modifier.height(16.dp))
-                Text("Submitting your answers for grading...", fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                Text("Submitting your answers for grading...", fontWeight = FontWeight.Bold, color = BrandPrimary)
             }
         }
     } else if (showResults) {
@@ -1000,7 +999,7 @@ fun QuizPlayScreen(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp
                             )
-                            Text("॥ इतः सम्भवति ॥ · ${currentQuiz?.title ?: "Speed Arena"}", fontSize = 11.sp, color = FlameGold)
+                            Text("॥ इतः सम्भवति ॥ · ${currentQuiz?.title ?: "Speed Arena"}", fontSize = 11.sp, color = BrandAccent)
                         }
                     },
                     navigationIcon = {
@@ -1017,7 +1016,7 @@ fun QuizPlayScreen(
                     actions = {
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = FlameGold,
+                            color = BrandAccent,
                             modifier = Modifier
                                 .padding(end = 12.dp)
                                 .clickable(enabled = !isSubmitting) {
@@ -1078,7 +1077,7 @@ fun QuizPlayScreen(
                 // Progress Bar
                 LinearProgressIndicator(
                     progress = { if (questions.isNotEmpty()) ((currentQuestionIndex + 1).toFloat() / questions.size).coerceIn(0f, 1f) else 0f },
-                    color = FlameGold,
+                    color = BrandAccent,
                     trackColor = Color.LightGray.copy(alpha = 0.4f),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1101,7 +1100,7 @@ fun QuizPlayScreen(
                         Surface(
                             shape = CircleShape,
                             color = when {
-                                isCurrent -> FlameGold
+                                isCurrent -> BrandAccent
                                 isAnswered -> BrandRuby
                                 else -> Color.LightGray.copy(alpha = 0.35f)
                             },
@@ -1157,10 +1156,18 @@ fun QuizPlayScreen(
 
                 options.forEachIndexed { index, optionText ->
                     val isSelected = index == selectedOption
-                    
-                    val cardColor = if (isSelected) Color(0xFFFFF1F2) else MaterialTheme.colorScheme.surface
-                    val borderColor = if (isSelected) BrandRuby else Color.LightGray.copy(alpha = 0.5f)
-                    val labelColor = if (isSelected) BrandRuby else MaterialTheme.colorScheme.onSurface
+                    val isDark = LocalThemeIsDark.current
+                    val cardColor = if (isSelected) {
+                        if (isDark) BrandRuby.copy(alpha = 0.25f) else Color(0xFFFFF1F2)
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    }
+                    val borderColor = if (isSelected) BrandRuby else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    val labelColor = if (isSelected) {
+                        if (isDark) Color(0xFFFDA4AF) else BrandRuby
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
 
                     Card(
                         modifier = Modifier
@@ -1227,7 +1234,7 @@ fun QuizPlayScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (currentQuestionIndex > 0) {
-                        RealisticOutlinedButton(
+                        AppOutlinedButton(
                             onClick = { currentQuestionIndex-- },
                             strokeColor = BrandRuby,
                             modifier = Modifier
@@ -1241,7 +1248,7 @@ fun QuizPlayScreen(
                     }
 
                     if (!isLastQuestion) {
-                        RealisticButton(
+                        AppPrimaryButton(
                             onClick = { currentQuestionIndex++ },
                             containerColor = BrandRuby,
                             modifier = Modifier
@@ -1257,11 +1264,10 @@ fun QuizPlayScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Explicit, Unmissable Submit Quiz Button
-                RealisticButton(
+                AppPrimaryButton(
                     onClick = { showSubmitConfirmation = true },
                     enabled = !isSubmitting,
-                    containerColor = FlameGold,
+                    containerColor = BrandAccent,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
@@ -1269,7 +1275,7 @@ fun QuizPlayScreen(
                     Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.Black)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (isLastQuestion) "🏁 Submit Quiz for Grading" else "🏁 Finish & Submit Quiz (${userAnswers.size}/${questions.size})",
+                        text = if (isLastQuestion) "Submit Quiz for Grading" else "Finish & Submit Quiz (${userAnswers.size}/${questions.size})",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Black,
                         color = Color.Black
@@ -1309,7 +1315,7 @@ fun QuizReviewContent(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = PrimaryBlue,
+                    containerColor = BrandPrimary,
                     titleContentColor = Color.White,
                     navigationIconContentColor = Color.White
                 )
@@ -1335,7 +1341,7 @@ fun QuizReviewContent(
                     text = "Reviewing ${reviewIndex + 1} of ${questions.size}",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = PrimaryBlue
+                    color = BrandPrimary
                 )
             }
 
@@ -1344,7 +1350,7 @@ fun QuizReviewContent(
             // Progress Bar
             LinearProgressIndicator(
                 progress = { if (questions.isNotEmpty()) ((reviewIndex + 1).toFloat() / questions.size).coerceIn(0f, 1f) else 0f },
-                color = SecondaryGold,
+                color = BrandAccent,
                 trackColor = Color.LightGray.copy(alpha = 0.5f),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1448,16 +1454,19 @@ fun QuizReviewContent(
             Spacer(modifier = Modifier.height(20.dp))
 
             // Explanation Card
+            val hasVerifiedAnswer = currentQuestion.correctAnswer in 0..3
             val correctOptChar = ('A'.code + currentQuestion.correctAnswer.coerceIn(0, 3)).toChar()
             val correctOptionText = when (currentQuestion.correctAnswer) {
                 0 -> currentQuestion.optionA
                 1 -> currentQuestion.optionB
                 2 -> currentQuestion.optionC
                 3 -> currentQuestion.optionD
-                else -> currentQuestion.optionA
+                else -> ""
             }
             val displayExplanation = buildString {
-                append("Correct Answer: Option ($correctOptChar) \"$correctOptionText\"\n\n")
+                if (hasVerifiedAnswer) {
+                    append("Correct Answer: Option ($correctOptChar) \"$correctOptionText\"\n\n")
+                }
                 val cleanExpl = currentQuestion.explanation.trim()
                 if (cleanExpl.isNotBlank() &&
                     !cleanExpl.contains("Open Trivia", ignoreCase = true) &&
@@ -1521,7 +1530,7 @@ fun QuizReviewContent(
                         }
                     },
                     modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary),
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(text = if (reviewIndex + 1 < questions.size) "Next" else "Finish Review")
@@ -1549,7 +1558,7 @@ fun QuizSummaryScreen(
             .fillMaxSize()
             .background(
                 androidx.compose.ui.graphics.Brush.verticalGradient(
-                    colors = listOf(PrimaryBlue, Color(0xFF3A0507))
+                    colors = listOf(BrandPrimary, Color(0xFF3A0507))
                 )
             )
             .padding(24.dp),
@@ -1570,7 +1579,7 @@ fun QuizSummaryScreen(
                 Icon(
                     imageVector = Icons.Default.EmojiEvents,
                     contentDescription = "Trophy",
-                    tint = SecondaryGold,
+                    tint = BrandAccent,
                     modifier = Modifier.size(72.dp)
                 )
 
@@ -1580,7 +1589,7 @@ fun QuizSummaryScreen(
                     text = "Quiz Completed!",
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
-                    color = PrimaryBlue
+                    color = BrandPrimary
                 )
 
                 Text(
@@ -1604,7 +1613,7 @@ fun QuizSummaryScreen(
                 ) {
                     CircularProgressIndicator(
                         progress = { percentage / 100f },
-                        color = SecondaryGold,
+                        color = BrandAccent,
                         strokeWidth = 8.dp,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -1613,7 +1622,7 @@ fun QuizSummaryScreen(
                             text = "$score / $totalQuestions",
                             fontSize = 26.sp,
                             fontWeight = FontWeight.Bold,
-                            color = PrimaryBlue
+                            color = BrandPrimary
                         )
                         Text(
                             text = "$percentage%",
@@ -1628,7 +1637,7 @@ fun QuizSummaryScreen(
 
                 Button(
                     onClick = onReview,
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1642,7 +1651,7 @@ fun QuizSummaryScreen(
                 if (isPractice) {
                     Button(
                         onClick = onRetry,
-                        colors = ButtonDefaults.buttonColors(containerColor = SecondaryGold),
+                        colors = ButtonDefaults.buttonColors(containerColor = BrandAccent),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1659,7 +1668,7 @@ fun QuizSummaryScreen(
                 OutlinedButton(
                     onClick = onHome,
                     shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandPrimary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)

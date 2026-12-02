@@ -20,8 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sparkingpathshala.app.data.local.HomeworkEntity
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
-import com.sparkingpathshala.app.ui.theme.PrimaryBlue
-import com.sparkingpathshala.app.ui.theme.SecondaryGold
+import com.sparkingpathshala.app.ui.theme.BrandPrimary
+import com.sparkingpathshala.app.ui.theme.BrandAccent
 import com.sparkingpathshala.app.utils.AppConstants
 import com.sparkingpathshala.app.utils.FileUtils
 import kotlinx.coroutines.Dispatchers
@@ -57,8 +57,8 @@ fun HomeworkUploadDialog(
     var topic by remember { mutableStateOf(editingHomework?.topic ?: "") }
     var batch by remember { mutableStateOf(editingHomework?.batch ?: "") }
 
+    var attachedFileUri by remember { mutableStateOf<Uri?>(null) }
     var attachedFileName by remember { mutableStateOf<String?>(null) }
-    var attachedFileData by remember { mutableStateOf<String?>(null) }
     var attachedFileType by remember { mutableStateOf("PDF") }
     var isUploading by remember { mutableStateOf(false) }
     val dialogScope = rememberCoroutineScope()
@@ -86,17 +86,10 @@ fun HomeworkUploadDialog(
                             name.endsWith(".jpg", ignoreCase = true) || name.endsWith(".png", ignoreCase = true) || name.endsWith(".jpeg", ignoreCase = true) -> "IMAGE"
                             else -> "TEXT"
                         }
-                        val base64Res = FileUtils.readUriToBase64(context, it)
-                        base64Res.onSuccess { pair ->
-                            withContext(Dispatchers.Main) {
-                                attachedFileName = pair.first
-                                attachedFileType = fileType
-                                attachedFileData = pair.second
-                            }
-                        }.onFailure { err ->
-                            withContext(Dispatchers.Main) {
-                                Toast.makeText(context, "Error reading file: ${err.message}", Toast.LENGTH_SHORT).show()
-                            }
+                        withContext(Dispatchers.Main) {
+                            attachedFileUri = it
+                            attachedFileName = name
+                            attachedFileType = fileType
                         }
                     }
                 } catch (e: Exception) {
@@ -136,8 +129,8 @@ fun HomeworkUploadDialog(
                                 }
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = if (type == "Assignment") SecondaryGold.copy(alpha = 0.2f) else PrimaryBlue.copy(alpha = 0.2f),
-                                selectedLabelColor = if (type == "Assignment") SecondaryGold else PrimaryBlue
+                                selectedContainerColor = if (type == "Assignment") BrandAccent.copy(alpha = 0.2f) else BrandPrimary.copy(alpha = 0.2f),
+                                selectedLabelColor = if (type == "Assignment") BrandAccent else BrandPrimary
                             )
                         )
                     }
@@ -202,7 +195,7 @@ fun HomeworkUploadDialog(
                 if (!isEditing) {
                     Button(
                         onClick = { filePickerLauncher.launch("*/*") },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue.copy(alpha = 0.15f), contentColor = PrimaryBlue),
+                        colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary.copy(alpha = 0.15f), contentColor = BrandPrimary),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Default.AttachFile, contentDescription = null)
@@ -223,7 +216,8 @@ fun HomeworkUploadDialog(
                     val formattedTitle = "[$contentType] ${title.trim()}"
                     isUploading = true
                     if (isEditing) {
-                        editingHomework?.let { existing ->
+                        val existing = editingHomework
+                        run {
                             viewModel.updateHomework(
                                 id = existing.id,
                                 title = formattedTitle,
@@ -244,7 +238,8 @@ fun HomeworkUploadDialog(
                             }
                         }
                     } else {
-                        viewModel.uploadHomework(
+                        viewModel.uploadHomeworkMultipart(
+                            context = context,
                             title = formattedTitle,
                             description = contentType,
                             subject = selectedSubject,
@@ -253,8 +248,8 @@ fun HomeworkUploadDialog(
                             batch = batch.ifBlank { null },
                             dueDate = "",
                             maxMarks = 100,
+                            fileUri = attachedFileUri,
                             fileName = attachedFileName ?: "assignment.txt",
-                            fileData = attachedFileData ?: "",
                             fileType = attachedFileType
                         ) { res ->
                             isUploading = false
@@ -267,7 +262,7 @@ fun HomeworkUploadDialog(
                     }
                 },
                 enabled = !isUploading,
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)
             ) {
                 if (isUploading) {
                     CircularProgressIndicator(color = Color.White, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)

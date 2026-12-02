@@ -27,9 +27,9 @@ import com.sparkingpathshala.app.data.local.isGuest
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
 import com.sparkingpathshala.app.ui.material.MaterialCardItem
 import com.sparkingpathshala.app.ui.material.openPdfFile
-import com.sparkingpathshala.app.ui.theme.PrimaryBlue
-import com.sparkingpathshala.app.ui.theme.SecondaryGold
-import com.sparkingpathshala.app.ui.theme.RealisticButton
+import com.sparkingpathshala.app.ui.theme.AppPrimaryButton
+import com.sparkingpathshala.app.ui.theme.BrandAccent
+import com.sparkingpathshala.app.ui.theme.BrandPrimary
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -98,15 +98,15 @@ fun DownloadsScreen(
                             modifier = Modifier.padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Icon(Icons.Default.Lock, contentDescription = null, tint = SecondaryGold, modifier = Modifier.size(48.dp))
+                            Icon(Icons.Default.Lock, contentDescription = null, tint = BrandAccent, modifier = Modifier.size(48.dp))
                             Spacer(modifier = Modifier.height(12.dp))
-                            Text("Downloads Restricted to Enrolled Students", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = PrimaryBlue, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Text("Downloads Restricted to Enrolled Students", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = BrandPrimary, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             Spacer(modifier = Modifier.height(8.dp))
                             Text("Offline downloads are securely isolated per student account. Please log in with your enrolled student account to access offline notes.", fontSize = 13.sp, color = Color.Gray, textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 18.sp)
                             Spacer(modifier = Modifier.height(16.dp))
-                            RealisticButton(
+                            AppPrimaryButton(
                                 onClick = onNavigateToLogin,
-                                containerColor = PrimaryBlue,
+                                containerColor = BrandPrimary,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
@@ -122,7 +122,7 @@ fun DownloadsScreen(
                 PrimaryTabRow(
                     selectedTabIndex = selectedTab,
                     containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = PrimaryBlue
+                    contentColor = BrandPrimary
                 ) {
                     Tab(
                         selected = selectedTab == 0,
@@ -238,13 +238,13 @@ fun EmptyDownloadsView(
             Box(
                 modifier = Modifier
                     .size(80.dp)
-                    .background(PrimaryBlue.copy(alpha = 0.1f), CircleShape),
+                    .background(BrandPrimary.copy(alpha = 0.1f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.CloudDownload,
                     contentDescription = null,
-                    tint = PrimaryBlue,
+                    tint = BrandPrimary,
                     modifier = Modifier.size(40.dp)
                 )
             }
@@ -265,7 +265,7 @@ fun EmptyDownloadsView(
             Spacer(modifier = Modifier.height(20.dp))
             Button(
                 onClick = onAction,
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary),
                 shape = RoundedCornerShape(10.dp)
             ) {
                 Text(actionLabel, fontWeight = FontWeight.Bold)
@@ -295,13 +295,13 @@ fun DownloadedHomeworkCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = PrimaryBlue.copy(alpha = 0.15f)
+                    color = BrandPrimary.copy(alpha = 0.15f)
                 ) {
                     Text(
                         text = item.subject.uppercase(),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = PrimaryBlue,
+                        color = BrandPrimary,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }

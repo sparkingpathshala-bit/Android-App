@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- androidx.compose:compose-bom 2026.11.01 requires Android SDK 37.1, whereas this machine has SDK 37.0 max installed. -->
+    <issue id="GradleDependency">
+        <ignore regexp="androidx\.compose:compose-bom" />
+    </issue>
+</lint>

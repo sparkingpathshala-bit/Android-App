@@ -1,4 +1,5 @@
-package com.sparkingpathshala.app.ui.homework
+package com.sparkingpathshala.app.ui.admin
+
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -20,13 +21,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sparkingpathshala.app.data.local.HomeworkEntity
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
-import com.sparkingpathshala.app.ui.ondemand.getUriFileName
 import com.sparkingpathshala.app.ui.common.EmptyStateView
-import com.sparkingpathshala.app.ui.theme.PrimaryBlue
-import com.sparkingpathshala.app.ui.theme.SecondaryGold
+import com.sparkingpathshala.app.ui.homework.HomeworkUploadDialog
+import com.sparkingpathshala.app.ui.theme.BrandAccent
+import com.sparkingpathshala.app.ui.theme.BrandPrimary
 
-val CLASS_OPTIONS = com.sparkingpathshala.app.utils.AppConstants.CLASS_OPTIONS_WITH_ALL
-val SUBJECT_OPTIONS = com.sparkingpathshala.app.utils.AppConstants.ALL_SUBJECTS
+private val CLASS_OPTIONS = com.sparkingpathshala.app.utils.AppConstants.CLASS_OPTIONS_WITH_ALL
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,7 +52,7 @@ fun AdminHomeworkScreen(
 
     val filteredList = remember(homeworkList, selectedClassFilter) {
         if (selectedClassFilter == "All") homeworkList
-        else homeworkList.filter { (it.classLevel ?: "").equals(selectedClassFilter, ignoreCase = true) || (it.classLevel ?: "").equals("All", ignoreCase = true) }
+        else homeworkList.filter { it.classLevel.equals(selectedClassFilter, ignoreCase = true) || it.classLevel.equals("All", ignoreCase = true) }
     }
 
     Scaffold(
@@ -73,14 +73,14 @@ fun AdminHomeworkScreen(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
-                                color = PrimaryBlue
+                                color = BrandPrimary
                             )
                         } else {
                             Icon(Icons.Default.Refresh, contentDescription = "Refresh Homework")
                         }
                     }
                     IconButton(onClick = { showUploadDialog = true }) {
-                        Icon(Icons.Default.Add, contentDescription = "Upload Homework", tint = PrimaryBlue)
+                        Icon(Icons.Default.Add, contentDescription = "Upload Homework", tint = BrandPrimary)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -89,7 +89,7 @@ fun AdminHomeworkScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { showUploadDialog = true },
-                containerColor = PrimaryBlue,
+                containerColor = BrandPrimary,
                 contentColor = Color.White,
                 icon = { Icon(Icons.Default.UploadFile, contentDescription = null) },
                 text = { Text("New Homework") }
@@ -107,8 +107,8 @@ fun AdminHomeworkScreen(
             if (isSyncing) {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth(),
-                    color = PrimaryBlue,
-                    trackColor = PrimaryBlue.copy(alpha = 0.15f)
+                    color = BrandPrimary,
+                    trackColor = BrandPrimary.copy(alpha = 0.15f)
                 )
             }
 
@@ -186,8 +186,8 @@ fun AdminHomeworkScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(uniqueFilteredList, key = { "admin_hw_${it.id}" }) { item ->
-                        val rawTitle = item.title ?: ""
-                        val rawDesc = item.description ?: ""
+                        val rawTitle = item.title
+                        val rawDesc = item.description
                         val isAssignment = rawTitle.startsWith("[Assignment]", ignoreCase = true) || rawDesc.contains("Assignment", ignoreCase = true)
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -205,11 +205,11 @@ fun AdminHomeworkScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Surface(
                                             shape = RoundedCornerShape(4.dp),
-                                            color = if (isAssignment) SecondaryGold.copy(alpha = 0.15f) else PrimaryBlue.copy(alpha = 0.1f)
+                                            color = if (isAssignment) BrandAccent.copy(alpha = 0.15f) else BrandPrimary.copy(alpha = 0.1f)
                                         ) {
                                             Text(
                                                 text = if (isAssignment) "Assignment" else "Homework",
-                                                color = if (isAssignment) SecondaryGold else PrimaryBlue,
+                                                color = if (isAssignment) BrandAccent else BrandPrimary,
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 11.sp,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -230,13 +230,13 @@ fun AdminHomeworkScreen(
                                         }
                                         if (!item.topic.isNullOrBlank()) {
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text(item.topic, fontSize = 11.sp, color = SecondaryGold, fontWeight = FontWeight.Medium)
+                                            Text(item.topic, fontSize = 11.sp, color = BrandAccent, fontWeight = FontWeight.Medium)
                                         }
                                     }
 
                                     Row {
                                         IconButton(onClick = { editingHomework = item }) {
-                                            Icon(Icons.Default.Edit, contentDescription = "Edit", tint = PrimaryBlue, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Default.Edit, contentDescription = "Edit", tint = BrandPrimary, modifier = Modifier.size(18.dp))
                                         }
                                         IconButton(onClick = {
                                             viewModel.deleteHomework(item.id) { res ->
@@ -252,10 +252,10 @@ fun AdminHomeworkScreen(
 
                                 val cleanTitle = rawTitle.removePrefix("[Assignment]").removePrefix("[Homework]").trim().ifBlank { "Homework Task" }
                                 Text(cleanTitle, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
-                                if (!rawDesc.isNullOrBlank()) {
+                                if (rawDesc.isNotBlank()) {
                                     Text(rawDesc, fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(top = 2.dp), maxLines = 2)
                                 }
-                                val rawDue = item.dueDate ?: ""
+                                val rawDue = item.dueDate
                                 if (rawDue.isNotBlank()) {
                                     Text("Due: $rawDue", fontSize = 11.sp, color = Color(0xFFD32F2F), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
                                 }

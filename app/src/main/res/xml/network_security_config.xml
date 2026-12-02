@@ -4,6 +4,7 @@
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
+        <certificate-transparency enabled="true" />
     </base-config>
     <debug-overrides>
         <trust-anchors>

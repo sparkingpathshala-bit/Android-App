@@ -5,10 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.sparkingpathshala.app.data.local.*
 import com.sparkingpathshala.app.data.remote.*
 import com.sparkingpathshala.app.data.repository.AppRepository
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
-import androidx.core.content.edit
+import com.sparkingpathshala.app.core.AppForegroundMonitor
 
 sealed interface SyncState {
     object Idle : SyncState
@@ -18,7 +21,19 @@ sealed interface SyncState {
 }
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class DashboardViewModel(private val repository: AppRepository) : ViewModel() {
+class DashboardViewModel(
+    private val repository: AppRepository,
+    private val isAppInForeground: StateFlow<Boolean> = AppForegroundMonitor.isForeground,
+    private val pollingIntervalMs: Long = NOTIFICATION_POLL_INTERVAL_MS,
+    private val clockMs: () -> Long = System::currentTimeMillis
+) : ViewModel() {
+
+    companion object {
+        const val NOTIFICATION_POLL_INTERVAL_MS: Long = 3L * 60L * 1000L // 3 minutes (180,000 ms)
+    }
+
+    @Volatile
+    private var lastNotificationSyncMs: Long = 0L
 
     val user: StateFlow<UserEntity?> = repository.getUser()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -65,14 +80,32 @@ class DashboardViewModel(private val repository: AppRepository) : ViewModel() {
                 }
         }
 
-        // Real-time notification polling: checks every 12 seconds so notifications arrive immediately with zero delay
+        // Auto-fetch notifications every 3 minutes ONLY while the app is open in the foreground
         viewModelScope.launch {
-            while (true) {
-                if (user.value != null && !user.value.isGuest()) {
-                    runCatching { repository.syncNotifications() }
+            isAppInForeground
+                .flatMapLatest { inForeground ->
+                    if (!inForeground) {
+                        emptyFlow()
+                    } else {
+                        flow {
+                            val elapsed = clockMs() - lastNotificationSyncMs
+                            if (lastNotificationSyncMs > 0L && elapsed >= pollingIntervalMs) {
+                                emit(Unit)
+                            }
+                            while (currentCoroutineContext().isActive) {
+                                delay(pollingIntervalMs)
+                                emit(Unit)
+                            }
+                        }
+                    }
                 }
-                kotlinx.coroutines.delay(12_000L)
-            }
+                .collect {
+                    val currentUser = user.value
+                    if (currentUser != null && !currentUser.isGuest()) {
+                        runCatching { repository.syncNotifications() }
+                        lastNotificationSyncMs = clockMs()
+                    }
+                }
         }
     }
 
@@ -92,7 +125,11 @@ class DashboardViewModel(private val repository: AppRepository) : ViewModel() {
                     launch { runCatching { repository.syncStudyMaterials() }.onFailure { hasError = true } },
                     launch { runCatching { repository.syncQuizzes() }.onFailure { hasError = true } },
                     launch { runCatching { repository.syncHomework() }.onFailure { hasError = true } },
-                    launch { runCatching { repository.syncNotifications() }.onFailure { hasError = true } },
+                    launch {
+                        runCatching { repository.syncNotifications() }
+                            .onSuccess { lastNotificationSyncMs = clockMs() }
+                            .onFailure { hasError = true }
+                    },
                     launch { runCatching { repository.syncAttendance() }.onFailure { hasError = true } },
                     launch { runCatching { repository.syncResults() }.onFailure { hasError = true } }
                 )
@@ -114,11 +151,8 @@ class DashboardViewModel(private val repository: AppRepository) : ViewModel() {
                 return flow {
                     val userId = user.value?.id ?: "guest"
                     val prefs = appContext.getSharedPreferences("sparking_quiz_prefs", android.content.Context.MODE_PRIVATE)
-                    val seenKey = "seen_questions_${userId}_${quizId}"
+                    val seenKey = "seen_questions_${com.sparkingpathshala.app.security.SecurityUtils.opaquePrefsKeySuffix(userId)}_${quizId}"
                     val seenSet = prefs.getStringSet(seenKey, emptySet()) ?: emptySet()
-                    
-                    val allSaved = repository.getQuestions(quizId).first()
-                    val seenTexts = allSaved.filter { it.id in seenSet }.map { it.questionText.trim() }.distinct().takeLast(20)
 
                     repository.deleteQuestionsByQuizId(quizId)
                     
@@ -257,6 +291,7 @@ class DashboardViewModel(private val repository: AppRepository) : ViewModel() {
     fun syncNotifications() {
         viewModelScope.launch {
             runCatching { repository.syncNotifications() }
+                .onSuccess { lastNotificationSyncMs = clockMs() }
         }
     }
 
@@ -305,6 +340,19 @@ class DashboardViewModel(private val repository: AppRepository) : ViewModel() {
         }
     }
 
+    fun submitDoubtMultipart(
+        context: android.content.Context,
+        title: String,
+        subject: String,
+        message: String,
+        fileUri: android.net.Uri?,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(repository.submitDoubtMultipart(context, title, subject, message, fileUri))
+        }
+    }
+
     fun getStudentDoubts(onResult: (Result<List<DoubtResponse>>) -> Unit) {
         viewModelScope.launch {
             onResult(repository.getStudentDoubts())
@@ -326,6 +374,18 @@ class DashboardViewModel(private val repository: AppRepository) : ViewModel() {
     fun submitDoubtReply(doubtId: String, message: String, fileName: String?, fileData: String?, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
             onResult(repository.submitDoubtReply(doubtId, message, fileName, fileData))
+        }
+    }
+
+    fun submitDoubtReplyMultipart(
+        context: android.content.Context,
+        doubtId: String,
+        message: String,
+        fileUri: android.net.Uri?,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(repository.submitDoubtReplyMultipart(context, doubtId, message, fileUri))
         }
     }
 
@@ -359,9 +419,9 @@ class DashboardViewModel(private val repository: AppRepository) : ViewModel() {
         }
     }
 
-    fun updateStudent(id: String, data: Map<String, Any>, onResult: (Result<Unit>) -> Unit) {
+    fun updateStudent(id: String, request: UpdateStudentRequest, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
-            onResult(repository.updateStudent(id, data))
+            onResult(repository.updateStudent(id, request))
         }
     }
 
@@ -371,15 +431,15 @@ class DashboardViewModel(private val repository: AppRepository) : ViewModel() {
         }
     }
 
-    fun addAdminRecord(type: String, data: Map<String, Any>, onResult: (Result<Unit>) -> Unit) {
+    fun addAdminRecord(payload: AdminRecordPayload, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
-            onResult(repository.addAdminRecord(type, data))
+            onResult(repository.addAdminRecord(payload))
         }
     }
 
-    fun updateAdminRecord(type: String, id: String, data: Map<String, Any>, onResult: (Result<Unit>) -> Unit) {
+    fun updateAdminRecord(id: String, payload: AdminRecordPayload, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
-            onResult(repository.updateAdminRecord(type, id, data))
+            onResult(repository.updateAdminRecord(id, payload))
         }
     }
 
@@ -392,6 +452,33 @@ class DashboardViewModel(private val repository: AppRepository) : ViewModel() {
     fun uploadStudyMaterial(title: String, category: String, classSelection: String, subject: String, fileName: String, fileSize: String, fileData: String, allowedEmails: String? = null, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
             onResult(repository.uploadStudyMaterial(title, category, classSelection, subject, fileName, fileSize, fileData, allowedEmails))
+        }
+    }
+
+    fun uploadStudyMaterialMultipart(
+        context: android.content.Context,
+        title: String,
+        category: String,
+        classSelection: String,
+        subject: String,
+        fileSize: String,
+        fileUri: android.net.Uri,
+        allowedEmails: String? = null,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(
+                repository.uploadStudyMaterialMultipart(
+                    context = context,
+                    title = title,
+                    category = category,
+                    classSelection = classSelection,
+                    subject = subject,
+                    fileSize = fileSize,
+                    fileUri = fileUri,
+                    allowedEmails = allowedEmails
+                )
+            )
         }
     }
  
@@ -513,9 +600,9 @@ class DashboardViewModel(private val repository: AppRepository) : ViewModel() {
         }
     }
 
-    fun updateAdminEnquiry(id: String, data: Map<String, Any>, onResult: (Result<Unit>) -> Unit) {
+    fun updateAdminEnquiry(id: String, request: UpdateEnquiryRequest, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
-            onResult(repository.updateAdminEnquiry(id, data))
+            onResult(repository.updateAdminEnquiry(id, request))
         }
     }
 
@@ -558,6 +645,40 @@ class DashboardViewModel(private val repository: AppRepository) : ViewModel() {
         }
     }
 
+    fun uploadHomeworkMultipart(
+        context: android.content.Context,
+        title: String,
+        description: String,
+        subject: String,
+        classLevel: String,
+        topic: String?,
+        batch: String?,
+        fileUri: android.net.Uri?,
+        fileName: String?,
+        fileType: String,
+        dueDate: String,
+        maxMarks: Int,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val res = repository.uploadHomeworkMultipart(
+                context = context,
+                title = title,
+                description = description,
+                subject = subject,
+                classLevel = classLevel,
+                topic = topic,
+                batch = batch,
+                fileUri = fileUri,
+                fileName = fileName,
+                fileType = fileType,
+                dueDate = dueDate,
+                maxMarks = maxMarks
+            )
+            onResult(res)
+        }
+    }
+
     fun deleteHomework(id: String, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
             val res = repository.deleteHomework(id)
@@ -589,11 +710,6 @@ class DashboardViewModel(private val repository: AppRepository) : ViewModel() {
             onResult(res)
         }
     }
-
-    // --- Guest Telemetry State & Actions ---
-
-    val guestList: StateFlow<List<GuestTelemetryEntity>> = repository.getGuestTelemetryList()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // --- Notification Engine State & Actions ---
 
@@ -645,29 +761,6 @@ class DashboardViewModel(private val repository: AppRepository) : ViewModel() {
         }
     }
 
-    fun triggerNotification(
-        title: String,
-        message: String,
-        category: String,
-        targetClass: String = "All",
-        recipientRole: String = "student",
-        priority: String = "NORMAL"
-    ) {
-        viewModelScope.launch {
-            val notif = NotificationEntity(
-                id = "notif_custom_${System.currentTimeMillis()}",
-                recipientRole = recipientRole,
-                targetClass = targetClass,
-                title = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(title, 100),
-                message = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(message, 300),
-                category = category,
-                timestamp = System.currentTimeMillis(),
-                priority = priority
-            )
-            repository.sendNotification(notif)
-        }
-    }
-
     // --- Version Control & Force-Update Checking ---
 
     enum class ForceUpdateStatus {
@@ -676,11 +769,19 @@ class DashboardViewModel(private val repository: AppRepository) : ViewModel() {
         FORCE_UPDATE_REQUIRED // Blocks app usage after 7 days
     }
 
+    data class InstitutionUpiConfig(
+        val upiVpa: String = "",
+        val payeeName: String = "Sparking Pathshala"
+    )
+
+    private val _institutionUpiConfig = MutableStateFlow(InstitutionUpiConfig())
+    val institutionUpiConfig: StateFlow<InstitutionUpiConfig> = _institutionUpiConfig.asStateFlow()
+
     data class AppVersionInfo(
         val currentVersionCode: Int = com.sparkingpathshala.app.BuildConfig.VERSION_CODE,
         val latestVersionCode: Int = com.sparkingpathshala.app.BuildConfig.VERSION_CODE,
         val latestVersionName: String = com.sparkingpathshala.app.BuildConfig.VERSION_NAME,
-        val releaseDateMillis: Long = 1795824000000L, // 2026/2027 standard
+        val releaseDateMillis: Long = 1795824000000L,
         val status: ForceUpdateStatus = ForceUpdateStatus.UP_TO_DATE,
         val daysRemainingInGrace: Int = 7
     )
@@ -712,10 +813,16 @@ class DashboardViewModel(private val repository: AppRepository) : ViewModel() {
             daysRemainingInGrace = daysRemaining
         )
 
-        // Remote sync against backend version policy
+        // Remote sync against backend version & institution billing config
         viewModelScope.launch(Dispatchers.IO) {
             val res = repository.checkAppVersion()
             res.onSuccess { remote ->
+                if (!remote.upiVpa.isNullOrBlank()) {
+                    _institutionUpiConfig.value = InstitutionUpiConfig(
+                        upiVpa = remote.upiVpa.trim(),
+                        payeeName = remote.upiPayeeName?.takeIf { it.isNotBlank() } ?: "Sparking Pathshala"
+                    )
+                }
                 val remoteCode = remote.latestVersionCode
                 val remoteName = remote.latestVersionName
                 val remoteStatus = when {
@@ -736,14 +843,15 @@ class DashboardViewModel(private val repository: AppRepository) : ViewModel() {
     }
 
     init {
-        // Auto-purge old homework (> 30 days), old guest telemetry (> 14 days), and stale notifications (> 30 days / max 100 items)
+        // Auto-purge old homework (> 30 days) and stale notifications (> 30 days / max 100 items)
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 repository.purgeExpiredHomework()
-                repository.purgeExpiredGuests()
                 repository.purgeExpiredNotifications()
-            } catch (e: Exception) {
-                e.printStackTrace()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Non-fatal background cache cleanup failure
             }
         }
     }
@@ -754,7 +862,7 @@ class DashboardViewModel(private val repository: AppRepository) : ViewModel() {
      */
     fun sendNoticeAnnouncement(title: String, message: String, note: String?) {
         viewModelScope.launch {
-            val fullMsg = if (!note.isNullOrBlank()) "$message\n\n📌 $note" else message
+            val fullMsg = if (!note.isNullOrBlank()) "$message\n\n$note" else message
             val notification = NotificationEntity(
                 id = "notice_${System.currentTimeMillis()}",
                 recipientRole = "student",

@@ -27,7 +27,7 @@ import com.sparkingpathshala.app.data.local.NotificationEntity
 import com.sparkingpathshala.app.security.SecurityUtils
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
 import com.sparkingpathshala.app.ui.common.EmptyStateView
-import com.sparkingpathshala.app.ui.theme.PrimaryBlue
+import com.sparkingpathshala.app.ui.theme.BrandPrimary
 import com.sparkingpathshala.app.ui.theme.SparkingIconBox
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,7 +78,7 @@ fun NotificationCenterScreen(
                 actions = {
                     if (notifications.isNotEmpty()) {
                         IconButton(onClick = { viewModel.markAllNotificationsAsRead() }) {
-                            Icon(Icons.Default.DoneAll, contentDescription = "Mark all as read", tint = PrimaryBlue)
+                            Icon(Icons.Default.DoneAll, contentDescription = "Mark all as read", tint = BrandPrimary)
                         }
                         IconButton(onClick = {
                             viewModel.clearAllNotifications()
@@ -102,7 +102,7 @@ fun NotificationCenterScreen(
             PrimaryTabRow(
                 selectedTabIndex = selectedTab,
                 containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = PrimaryBlue
+                contentColor = BrandPrimary
             ) {
                 tabs.forEachIndexed { index, title ->
                     Tab(
@@ -163,7 +163,7 @@ fun NotificationCard(
             "SIGNUP" -> Pair(Icons.Default.PersonAdd, Color(0xFF5D4037))
             "QUIZ" -> Pair(Icons.Default.Quiz, Color(0xFFE64A19))
             "SECURITY" -> Pair(Icons.Default.Security, Color(0xFFD32F2F))
-            else -> Pair(Icons.Default.Notifications, PrimaryBlue)
+            else -> Pair(Icons.Default.Notifications, BrandPrimary)
         }
     }
 
@@ -173,11 +173,11 @@ fun NotificationCard(
             .clickable { onClick() },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (notification.isRead) MaterialTheme.colorScheme.surface else PrimaryBlue.copy(alpha = 0.05f)
+            containerColor = if (notification.isRead) MaterialTheme.colorScheme.surface else BrandPrimary.copy(alpha = 0.05f)
         ),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            if (!notification.isRead) PrimaryBlue.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            if (!notification.isRead) BrandPrimary.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
         ),
         elevation = CardDefaults.cardElevation(if (notification.isRead) 1.dp else 2.dp)
     ) {
@@ -220,7 +220,7 @@ fun NotificationCard(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(PrimaryBlue)
+                                .background(BrandPrimary)
                         )
                     }
                 }

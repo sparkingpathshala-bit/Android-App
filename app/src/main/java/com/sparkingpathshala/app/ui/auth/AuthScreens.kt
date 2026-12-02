@@ -34,6 +34,7 @@ fun LoginScreen(
     onNavigateToSignup: () -> Unit,
     onLoginSuccess: () -> Unit
 ) {
+    com.sparkingpathshala.app.security.SensitiveAccessibilityGuard()
     val uiState by viewModel.uiState.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     
@@ -55,7 +56,7 @@ fun LoginScreen(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        AnimatedGradientBackground()
+        AppScreenBackground()
         
         Column(
             modifier = Modifier
@@ -67,7 +68,7 @@ fun LoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            GlassCard(
+            AppCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .wrapContentHeight(),
@@ -85,11 +86,11 @@ fun LoginScreen(
                         shape = RoundedCornerShape(20.dp),
                         color = Color.White,
                         shadowElevation = 6.dp,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, PrimaryBlue.copy(alpha = 0.18f))
+                        border = androidx.compose.foundation.BorderStroke(1.dp, BrandPrimary.copy(alpha = 0.18f))
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(10.dp)) {
                             Image(
-                                painter = painterResource(id = R.drawable.ic_launcher),
+                                painter = painterResource(id = R.drawable.brand_logo),
                                 contentDescription = "Sparking Pathshala Logo",
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -119,7 +120,7 @@ fun LoginScreen(
 
                     Spacer(modifier = Modifier.height(28.dp))
 
-                    NeumorphicTextField(
+                    AppTextField(
                         value = email,
                         onValueChange = { 
                             email = it 
@@ -136,7 +137,7 @@ fun LoginScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    NeumorphicTextField(
+                    AppTextField(
                         value = password,
                         onValueChange = { 
                             password = it 
@@ -149,7 +150,7 @@ fun LoginScreen(
                                 Icon(
                                     imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
                                     contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                                    tint = ElectricCyan
+                                    tint = MaterialTheme.colorScheme.primary
                                 )
                             }
                         },
@@ -173,7 +174,7 @@ fun LoginScreen(
                     if (uiState is AuthUiState.Error) {
                         Text(
                             text = (uiState as AuthUiState.Error).message,
-                            color = ErrorRed,
+                            color = StatusError,
                             fontSize = 14.sp,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(bottom = 12.dp)
@@ -183,7 +184,7 @@ fun LoginScreen(
                     if (uiState is AuthUiState.Loading) {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     } else {
-                        RealisticButton(
+                        AppPrimaryButton(
                             onClick = { viewModel.login(email.trim(), password.trim()) },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -220,8 +221,8 @@ fun LoginScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     // Guest Mode Bypass
-                    RealisticOutlinedButton(
-                        onClick = { viewModel.loginAsGuest(context) },
+                    AppOutlinedButton(
+                        onClick = { viewModel.loginAsGuest() },
                         strokeColor = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -257,8 +258,7 @@ fun LoginScreen(
                             modifier = Modifier.clickable {
                                 try {
                                     uriHandler.openUri("https://www.instagram.com/buildwithmanish.dev")
-                                } catch (e: Exception) {
-                                    e.printStackTrace()
+                                } catch (_: Exception) {
                                 }
                             }
                         )
@@ -304,11 +304,16 @@ fun SignupScreen(
     onSignupSuccess: () -> Unit,
     onGuestLoginSuccess: () -> Unit = {}
 ) {
+    com.sparkingpathshala.app.security.SensitiveAccessibilityGuard()
     val uiState by viewModel.uiState.collectAsState()
+    val guardianOtpState by viewModel.guardianOtpState.collectAsState()
 
     var name by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var mobile by rememberSaveable { mutableStateOf("") }
+    var parentsMobile by rememberSaveable { mutableStateOf("") }
+    var guardianOtp by rememberSaveable { mutableStateOf("") }
+    var isUnder18 by rememberSaveable { mutableStateOf(true) }
     var classLevel by rememberSaveable { mutableStateOf("Class 10") }
     var password by rememberSaveable { mutableStateOf("") }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
@@ -348,7 +353,7 @@ fun SignupScreen(
     }
 
     if (showLegalModal) {
-        SparkingLegalModal(
+        LegalTermsDialog(
             initialTab = legalModalTab,
             onDismiss = { showLegalModal = false }
         )
@@ -358,7 +363,7 @@ fun SignupScreen(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        AnimatedGradientBackground()
+        AppScreenBackground()
         
         Column(
             modifier = Modifier
@@ -370,7 +375,7 @@ fun SignupScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            GlassCard(
+            AppCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .wrapContentHeight(),
@@ -388,11 +393,11 @@ fun SignupScreen(
                         shape = RoundedCornerShape(20.dp),
                         color = Color.White,
                         shadowElevation = 6.dp,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, PrimaryBlue.copy(alpha = 0.18f))
+                        border = androidx.compose.foundation.BorderStroke(1.dp, BrandPrimary.copy(alpha = 0.18f))
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(10.dp)) {
                             Image(
-                                painter = painterResource(id = R.drawable.ic_launcher),
+                                painter = painterResource(id = R.drawable.brand_logo),
                                 contentDescription = "Sparking Pathshala Logo",
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -422,7 +427,7 @@ fun SignupScreen(
 
                     Spacer(modifier = Modifier.height(20.dp))
 
-                    NeumorphicTextField(
+                    AppTextField(
                         value = name,
                         onValueChange = { name = it },
                         placeholderText = "Full Name",
@@ -432,7 +437,7 @@ fun SignupScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    NeumorphicTextField(
+                    AppTextField(
                         value = email,
                         onValueChange = { email = it },
                         placeholderText = "Email Address",
@@ -443,7 +448,7 @@ fun SignupScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    NeumorphicTextField(
+                    AppTextField(
                         value = mobile,
                         onValueChange = { mobile = it },
                         placeholderText = "Mobile Number",
@@ -454,12 +459,10 @@ fun SignupScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Class Selection dropdown in Neumorphic container
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        val isDark = LocalThemeIsDark.current
-                        val dropdownBg = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC)
-                        val dropdownBorder = if (isDark) Color(0xFF334155) else Color(0xFFCBD5E1)
-                        val textColor = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+                        val dropdownBg = MaterialTheme.colorScheme.surfaceVariant
+                        val dropdownBorder = MaterialTheme.colorScheme.outline
+                        val textColor = MaterialTheme.colorScheme.onSurface
 
                         Row(
                             modifier = Modifier
@@ -513,7 +516,129 @@ fun SignupScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    NeumorphicTextField(
+                    // DPDP Act §9 Age Gate & Parent/Guardian Verifiable Consent
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Student is under 18 (Classes 1–12)",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (isUnder18) "Guardian mobile OTP required (DPDP §9)" else "Self-consent (18+)",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = isUnder18,
+                            onCheckedChange = {
+                                isUnder18 = it
+                                viewModel.resetGuardianOtp()
+                            }
+                        )
+                    }
+
+                    if (isUnder18) {
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        AppTextField(
+                            value = parentsMobile,
+                            onValueChange = {
+                                parentsMobile = it
+                                guardianOtp = ""
+                                viewModel.resetGuardianOtp()
+                            },
+                            placeholderText = "Parent / Guardian Mobile (10 digits)",
+                            leadingIcon = Icons.Default.SupervisorAccount,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = { viewModel.sendGuardianOtp(parentsMobile, email) },
+                                enabled = guardianOtpState !is GuardianOtpUiState.Sending &&
+                                    guardianOtpState !is GuardianOtpUiState.Verified,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    text = when (guardianOtpState) {
+                                        is GuardianOtpUiState.Sending -> "Sending..."
+                                        is GuardianOtpUiState.Verified -> "Guardian Verified"
+                                        is GuardianOtpUiState.OtpSent -> "Resend OTP"
+                                        else -> "Send Guardian OTP"
+                                    },
+                                    fontSize = 12.sp
+                                )
+                            }
+
+                            if (guardianOtpState is GuardianOtpUiState.OtpSent ||
+                                guardianOtpState is GuardianOtpUiState.Verifying ||
+                                guardianOtpState is GuardianOtpUiState.Error
+                            ) {
+                                OutlinedTextField(
+                                    value = guardianOtp,
+                                    onValueChange = { if (it.length <= 6) guardianOtp = it.filter { ch -> ch.isDigit() } },
+                                    placeholder = { Text("OTP", fontSize = 12.sp) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(
+                                    onClick = { viewModel.verifyGuardianOtp(parentsMobile, guardianOtp) },
+                                    enabled = guardianOtp.length in 4..8 && guardianOtpState !is GuardianOtpUiState.Verifying,
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text("Verify", fontSize = 12.sp)
+                                }
+                            }
+                        }
+
+                        when (val otpUi = guardianOtpState) {
+                            is GuardianOtpUiState.OtpSent -> {
+                                Text(
+                                    text = otpUi.infoMessage,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+                            is GuardianOtpUiState.Verified -> {
+                                Text(
+                                    text = "Parent/guardian consent verified for ${otpUi.parentsMobile}.",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF2E7D32),
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+                            is GuardianOtpUiState.Error -> {
+                                Text(
+                                    text = otpUi.message,
+                                    fontSize = 11.sp,
+                                    color = StatusError,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+                            else -> {}
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    AppTextField(
                         value = password,
                         onValueChange = { password = it },
                         placeholderText = "Password",
@@ -537,7 +662,7 @@ fun SignupScreen(
                     if (uiState is AuthUiState.Error) {
                         Text(
                             text = (uiState as AuthUiState.Error).message,
-                            color = ErrorRed,
+                            color = StatusError,
                             fontSize = 14.sp,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(bottom = 12.dp)
@@ -639,10 +764,12 @@ fun SignupScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
+                    val isGuardianGateSatisfied = !isUnder18 || guardianOtpState is GuardianOtpUiState.Verified
+
                     if (uiState is AuthUiState.Loading) {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     } else {
-                        RealisticButton(
+                        AppPrimaryButton(
                             onClick = {
                                 val cleanName = name.trim()
                                 val cleanEmail = email.trim()
@@ -651,21 +778,29 @@ fun SignupScreen(
                                 val cleanClass = classLevel.trim()
                                 if (cleanName.isBlank() || cleanEmail.isBlank() || cleanMobile.isBlank() || cleanPassword.isBlank()) {
                                     android.widget.Toast.makeText(context, "Please fill in all fields", android.widget.Toast.LENGTH_SHORT).show()
-                                    return@RealisticButton
+                                    return@AppPrimaryButton
                                 }
                                 if (cleanPassword.length < 8) {
                                     android.widget.Toast.makeText(context, "Password must be at least 8 characters long", android.widget.Toast.LENGTH_LONG).show()
-                                    return@RealisticButton
+                                    return@AppPrimaryButton
                                 }
                                 val hasLetter = cleanPassword.any { it.isLetter() }
                                 val hasDigit = cleanPassword.any { it.isDigit() }
                                 if (!hasLetter || !hasDigit) {
                                     android.widget.Toast.makeText(context, "Password must contain both letters and numbers", android.widget.Toast.LENGTH_LONG).show()
-                                    return@RealisticButton
+                                    return@AppPrimaryButton
                                 }
-                                viewModel.signup(cleanName, cleanEmail, cleanClass, cleanMobile, cleanPassword)
+                                viewModel.signup(
+                                    name = cleanName,
+                                    email = cleanEmail,
+                                    classSelection = cleanClass,
+                                    mobile = cleanMobile,
+                                    password = cleanPassword,
+                                    parentsMobile = parentsMobile.trim().ifBlank { null },
+                                    isMinor = isUnder18
+                                )
                             },
-                            enabled = consentChecked,
+                            enabled = consentChecked && isGuardianGateSatisfied,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp),
@@ -675,7 +810,7 @@ fun SignupScreen(
                                 text = "SIGN UP",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (consentChecked) Color.White else Color.White.copy(alpha = 0.5f),
+                                color = if (consentChecked && isGuardianGateSatisfied) Color.White else Color.White.copy(alpha = 0.5f),
                                 letterSpacing = 0.5.sp
                             )
                         }
@@ -703,10 +838,10 @@ fun SignupScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     // Guest Mode Bypass
-                    RealisticOutlinedButton(
+                    AppOutlinedButton(
                         onClick = {
                             isGuestLoginAttempt = true
-                            viewModel.loginAsGuest(context)
+                            viewModel.loginAsGuest()
                         },
                         strokeColor = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
@@ -738,13 +873,12 @@ fun SignupScreen(
                             text = "Manish",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MoltenAmber,
+                            color = BrandAccent,
                             style = TextStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
                             modifier = Modifier.clickable {
                                 try {
                                     uriHandler.openUri("https://www.instagram.com/buildwithmanish.dev")
-                                } catch (e: Exception) {
-                                    e.printStackTrace()
+                                } catch (_: Exception) {
                                 }
                             }
                         )

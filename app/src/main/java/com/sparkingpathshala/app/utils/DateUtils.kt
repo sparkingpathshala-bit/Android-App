@@ -75,28 +75,8 @@ object DateUtils {
         }
     }
 
-    fun formatTimestamp(
-        timestamp: Long,
-        outputPattern: String = "dd MMM yyyy, hh:mm a"
-    ): String {
-        return try {
-            val sdf = SimpleDateFormat(outputPattern, Locale.getDefault()).apply {
-                timeZone = defaultTimeZone
-            }
-            sdf.format(Date(timestamp))
-        } catch (_: Exception) {
-            "N/A"
-        }
-    }
-
     fun isDatePassed(dateString: String?): Boolean {
         val date = parseIsoStringToDate(dateString) ?: return false
         return date.before(Date())
-    }
-
-    fun getTodayDateString(pattern: String = "yyyy-MM-dd"): String {
-        return SimpleDateFormat(pattern, Locale.US).apply {
-            timeZone = defaultTimeZone
-        }.format(Date())
     }
 }

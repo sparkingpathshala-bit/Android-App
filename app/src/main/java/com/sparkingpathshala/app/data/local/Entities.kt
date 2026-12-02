@@ -19,15 +19,13 @@ data class UserEntity(
 
 fun UserEntity?.isAdmin(): Boolean {
     if (this == null) return false
-    val r = (role ?: "").lowercase().trim()
-    val e = (email ?: "").lowercase().trim()
-    return r == "admin" || r == "billing_admin" || r == "owner" || r.contains("admin") || e == "sajjanmallik@sparkingpathshala.in"
+    val r = role.lowercase().trim()
+    return r == "admin" || r == "billing_admin" || r == "owner" || r.contains("admin")
 }
 
 fun UserEntity?.isGuest(): Boolean {
     if (this == null) return false
-    val r = role ?: ""
-    return r.equals("guest", ignoreCase = true)
+    return role.equals("guest", ignoreCase = true)
 }
 
 fun UserEntity?.isStudent(): Boolean {
@@ -37,24 +35,28 @@ fun UserEntity?.isStudent(): Boolean {
 
 @Entity(
     tableName = "attendance",
-    indices = [Index(value = ["date"])]
+    primaryKeys = ["userId", "date"],
+    indices = [Index(value = ["userId", "date"])]
 )
 data class AttendanceEntity(
-    @PrimaryKey val date: String, // format: "yyyy-MM-dd"
+    val date: String, // format: "yyyy-MM-dd"
     val isPresent: Boolean,
-    val remarks: String
+    val remarks: String,
+    val userId: String = ""
 )
 
 @Entity(
     tableName = "fees",
+    primaryKeys = ["userId", "id"],
     indices = [
+        Index(value = ["userId"]),
         Index(value = ["dueDate"]),
         Index(value = ["status"]),
         Index(value = ["isPaid"])
     ]
 )
 data class FeeEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val title: String,
     val amount: Double,
     val dueDate: String,
@@ -66,29 +68,35 @@ data class FeeEntity(
     val amountPaid: Double = 0.0,
     val adjustedAmount: Double = 0.0,
     val remarks: String = "",
-    val paymentMode: String = ""
+    val paymentMode: String = "",
+    val userId: String = ""
 )
 
 @Entity(
     tableName = "results",
+    primaryKeys = ["userId", "id"],
     indices = [
+        Index(value = ["userId"]),
         Index(value = ["date"]),
         Index(value = ["subject"]),
         Index(value = ["examType"])
     ]
 )
 data class ResultEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val subject: String,
     val marksObtained: Double,
     val maxMarks: Double,
     val examType: String,
-    val date: String
+    val date: String,
+    val userId: String = ""
 )
 
 @Entity(
     tableName = "study_materials",
+    primaryKeys = ["userId", "id"],
     indices = [
+        Index(value = ["userId"]),
         Index(value = ["classLevel"]),
         Index(value = ["subject"]),
         Index(value = ["category"]),
@@ -96,7 +104,7 @@ data class ResultEntity(
     ]
 )
 data class StudyMaterialEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val title: String,
     val description: String,
     val subject: String,
@@ -106,12 +114,17 @@ data class StudyMaterialEntity(
     val classLevel: String,
     val category: String = "guides",
     val status: String = "active",
-    val allowedEmails: String? = null
+    val allowedEmails: String? = null,
+    val userId: String = ""
 )
 
-@Entity(tableName = "quizzes")
+@Entity(
+    tableName = "quizzes",
+    primaryKeys = ["userId", "id"],
+    indices = [Index(value = ["userId"])]
+)
 data class QuizEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val title: String,
     val description: String,
     val subject: String,
@@ -119,23 +132,29 @@ data class QuizEntity(
     val classLevel: String,
     val attempted: Boolean = false,
     val score: Int? = null,
-    val totalQuestions: Int? = null
+    val totalQuestions: Int? = null,
+    val userId: String = ""
 )
 
 @Entity(
     tableName = "questions",
-    indices = [Index(value = ["quizId"])]
+    primaryKeys = ["userId", "id"],
+    indices = [
+        Index(value = ["userId", "quizId"]),
+        Index(value = ["quizId"])
+    ]
 )
 data class QuestionEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val quizId: String,
     val questionText: String,
     val optionA: String,
     val optionB: String,
     val optionC: String,
     val optionD: String,
-    val correctAnswer: Int, // 0 to 3
-    val explanation: String
+    val correctAnswer: Int, // 0 to 3 (-1 when withheld until server grading)
+    val explanation: String,
+    val userId: String = ""
 ) : Serializable
 
 fun QuestionEntity.shuffledOptions(): QuestionEntity {
@@ -154,7 +173,9 @@ fun QuestionEntity.shuffledOptions(): QuestionEntity {
 
 @Entity(
     tableName = "homework",
+    primaryKeys = ["userId", "id"],
     indices = [
+        Index(value = ["userId"]),
         Index(value = ["classLevel"]),
         Index(value = ["createdAt"]),
         Index(value = ["subject"]),
@@ -162,7 +183,7 @@ fun QuestionEntity.shuffledOptions(): QuestionEntity {
     ]
 )
 data class HomeworkEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val title: String,
     val description: String,
     val subject: String,
@@ -175,38 +196,22 @@ data class HomeworkEntity(
     val isDownloaded: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val dueDate: String = "",
-    val maxMarks: Int = 100
-) : Serializable
-
-@Entity(
-    tableName = "guest_telemetry",
-    indices = [
-        Index(value = ["guestId"]),
-        Index(value = ["lastActiveTimestamp"])
-    ]
-)
-data class GuestTelemetryEntity(
-    @PrimaryKey val id: String,
-    val guestId: String,
-    val deviceName: String,
-    val deviceModel: String,
-    val location: String,
-    val ipAddress: String,
-    val firstSeenTimestamp: Long = System.currentTimeMillis(),
-    val lastActiveTimestamp: Long = System.currentTimeMillis(),
-    val actionsCount: Int = 1
+    val maxMarks: Int = 100,
+    val userId: String = ""
 ) : Serializable
 
 @Entity(
     tableName = "notifications",
+    primaryKeys = ["userId", "id"],
     indices = [
+        Index(value = ["userId"]),
         Index(value = ["timestamp"]),
         Index(value = ["recipientRole", "targetClass"]),
         Index(value = ["isRead"])
     ]
 )
 data class NotificationEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val recipientRole: String = "student", // "student", "admin", "all"
     val targetClass: String = "All",
     val targetUserId: String? = null,
@@ -216,7 +221,8 @@ data class NotificationEntity(
     val timestamp: Long = System.currentTimeMillis(),
     val isRead: Boolean = false,
     val actionRoute: String? = null,
-    val priority: String = "NORMAL" // "HIGH", "NORMAL", "LOW"
+    val priority: String = "NORMAL", // "HIGH", "NORMAL", "LOW"
+    val userId: String = ""
 ) : Serializable
 
 

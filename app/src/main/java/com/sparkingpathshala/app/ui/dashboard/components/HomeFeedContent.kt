@@ -22,7 +22,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -50,7 +49,6 @@ fun HomeTabContent(
     onNavigateToHomework: () -> Unit = {},
     onNavigateToAdminHomework: () -> Unit = {},
     onNavigateToNotifications: () -> Unit = {},
-    onNavigateToAdminGuests: () -> Unit = {},
     onNavigateToDownloads: () -> Unit = {},
     onLogout: () -> Unit,
     onDeleteAccount: () -> Unit,
@@ -168,7 +166,7 @@ fun HomeTabContent(
                 .background(MaterialTheme.colorScheme.background)
                 .verticalScroll(homeScrollState)
         ) {
-            // Modern 2026/2027 Hero Header
+            // Dashboard Hero Header
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -191,12 +189,12 @@ fun HomeTabContent(
                                     .size(48.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(Color.White)
-                                    .border(BorderStroke(1.5.dp, ModernAmber), RoundedCornerShape(14.dp))
+                                    .border(BorderStroke(1.5.dp, BrandAccent), RoundedCornerShape(14.dp))
                                     .clickable(onClickLabel = "Open Navigation Menu", onClick = onOpenDrawer),
                                 contentAlignment = Alignment.Center
                             ) {
                                 androidx.compose.foundation.Image(
-                                    painter = androidx.compose.ui.res.painterResource(id = com.sparkingpathshala.app.R.drawable.ic_launcher),
+                                    painter = androidx.compose.ui.res.painterResource(id = com.sparkingpathshala.app.R.drawable.brand_logo),
                                     contentDescription = "Sparking Pathshala Logo - Tap to open menu",
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -268,7 +266,7 @@ fun HomeTabContent(
                                 BadgedBox(
                                     badge = {
                                         if (unreadNotifCount > 0) {
-                                            Badge(containerColor = ModernRose, contentColor = Color.White) {
+                                            Badge(containerColor = StatusError, contentColor = Color.White) {
                                                 Text("$unreadNotifCount", fontSize = 10.sp)
                                             }
                                         }
@@ -287,7 +285,7 @@ fun HomeTabContent(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
                         color = Color.Black.copy(alpha = 0.25f),
-                        border = BorderStroke(1.dp, ModernAmber.copy(alpha = 0.40f))
+                        border = BorderStroke(1.dp, BrandAccent.copy(alpha = 0.40f))
                     ) {
                         Column(
                             modifier = Modifier
@@ -311,7 +309,7 @@ fun HomeTabContent(
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
-                                    color = ModernAmber
+                                    color = BrandAccent
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -378,7 +376,7 @@ fun HomeTabContent(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Warning, contentDescription = null, tint = ModernRose, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Warning, contentDescription = null, tint = StatusError, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = (syncState as SyncState.Error).message,
@@ -390,7 +388,7 @@ fun HomeTabContent(
                             onClick = { viewModel.syncAll() },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                         ) {
-                            Text("Retry", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ModernRose)
+                            Text("Retry", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StatusError)
                         }
                     }
                 }
@@ -427,7 +425,7 @@ fun HomeTabContent(
                         modifier = Modifier.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = ModernAmber)
+                        Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = BrandAccent)
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text("New Version Available (${versionInfo.latestVersionName})", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF92400E))
@@ -443,7 +441,7 @@ fun HomeTabContent(
                                     context.startActivity(webIntent)
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = ModernAmber),
+                            colors = ButtonDefaults.buttonColors(containerColor = BrandAccent),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             shape = RoundedCornerShape(8.dp)
                         ) {
@@ -460,8 +458,8 @@ fun HomeTabContent(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
                 shape = RoundedCornerShape(18.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 shadowElevation = 1.dp
             ) {
                 Row(
@@ -475,8 +473,8 @@ fun HomeTabContent(
                         Box(
                             modifier = Modifier
                                 .size(42.dp)
-                                .background(Color(0xFFEFF6FF), CircleShape)
-                                .border(1.dp, Color(0xFFBFDBFE), CircleShape),
+                                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Text("🔴", fontSize = 16.sp)
@@ -484,9 +482,9 @@ fun HomeTabContent(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("LIVE CLASS TODAY", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = ModernRose)
+                                Text("LIVE CLASS TODAY", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = StatusError)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("• 4:30 PM", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                                Text("• 4:30 PM", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Text(
                                 text = "Electrochemistry: Nernst Equation",
@@ -496,12 +494,12 @@ fun HomeTabContent(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text("By Prof. Verma • Chemistry", fontSize = 11.sp, color = Color(0xFF475569), fontWeight = FontWeight.Medium)
+                            Text("By Prof. Verma • Chemistry", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
                         }
                     }
                     Button(
                         onClick = onNavigateToOnDemand,
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                        colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary),
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                     ) {
@@ -530,7 +528,7 @@ fun HomeTabContent(
                     text = "All Tools →",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = PrimaryBlue,
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.clickable { onOpenDrawer() }
                 )
             }
@@ -543,20 +541,20 @@ fun HomeTabContent(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
                 shape = RoundedCornerShape(20.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 shadowElevation = 1.dp
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     if (user.isAdmin()) {
                         val adminShortcuts = remember(isBillingAdmin) {
                             buildList {
-                                add(Triple("Attendance", Icons.Default.CheckCircle, Color(0xFFECFDF5) to ModernEmerald to { onNavigateToAdminRecords(0) }))
-                                add(Triple("Test Results", Icons.AutoMirrored.Filled.FactCheck, Color(0xFFFEF3C7) to ModernAmber to { onNavigateToAdminRecords(1) }))
+                                add(Triple("Attendance", Icons.Default.CheckCircle, StatusSuccessBg to StatusSuccess to { onNavigateToAdminRecords(0) }))
+                                add(Triple("Test Results", Icons.AutoMirrored.Filled.FactCheck, BrandAccentBg to BrandAccent to { onNavigateToAdminRecords(1) }))
                                 if (isBillingAdmin) {
-                                    add(Triple("Fee Ledger", Icons.Default.Payments, Color(0xFFEFF6FF) to PrimaryBlue to { onNavigateToAdminRecords(2) }))
+                                    add(Triple("Fee Ledger", Icons.Default.Payments, BrandPrimaryContainer to BrandPrimary to { onNavigateToAdminRecords(2) }))
                                 }
-                                add(Triple("Students", Icons.Default.People, Color(0xFFEEF2FF) to ModernViolet to onNavigateToAdminStudents))
+                                add(Triple("Students", Icons.Default.People, AccentIndigoBg to AccentIndigo to onNavigateToAdminStudents))
                                 add(Triple("Upload Notes", Icons.Default.CloudUpload, Color(0xFFF0FDF4) to Color(0xFF16A34A) to onNavigateToAdminStudyMaterial))
                                 add(Triple("Quiz Builder", Icons.AutoMirrored.Filled.Assignment, Color(0xFFFFF7ED) to Color(0xFFEA580C) to onNavigateToAdminQuizzes))
                             }
@@ -574,14 +572,14 @@ fun HomeTabContent(
                         }
                     } else {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            ActionShortcutItem("Speed Quiz", Icons.Default.Extension, Color(0xFFFEF3C7), ModernAmber, onNavigateToQuiz)
-                            ActionShortcutItem("Homework", Icons.AutoMirrored.Filled.Assignment, Color(0xFFEFF6FF), PrimaryBlue, onNavigateToHomework)
-                            ActionShortcutItem("NCERT Notes", Icons.Default.Book, Color(0xFFECFDF5), ModernEmerald, onNavigateToDownloads)
+                            ActionShortcutItem("Speed Quiz", Icons.Default.Extension, BrandAccentBg, BrandAccent, onNavigateToQuiz)
+                            ActionShortcutItem("Homework", Icons.AutoMirrored.Filled.Assignment, BrandPrimaryContainer, BrandPrimary, onNavigateToHomework)
+                            ActionShortcutItem("NCERT Notes", Icons.Default.Book, StatusSuccessBg, StatusSuccess, onNavigateToDownloads)
                         }
                         Spacer(modifier = Modifier.height(10.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                             ActionShortcutItem("Ask Doubt", Icons.AutoMirrored.Filled.LiveHelp, Color(0xFFFDF2F8), Color(0xFFDB2777), onNavigateToOnDemand)
-                            ActionShortcutItem("Report Card", Icons.AutoMirrored.Filled.FactCheck, Color(0xFFF5F3FF), ModernViolet, onNavigateToResults)
+                            ActionShortcutItem("Report Card", Icons.AutoMirrored.Filled.FactCheck, AccentIndigoBg, AccentIndigo, onNavigateToResults)
                             ActionShortcutItem("Fee Receipts", Icons.Default.Payments, Color(0xFFF0FDF4), Color(0xFF16A34A), onNavigateToFees)
                         }
                     }
@@ -616,7 +614,7 @@ fun HomeTabContent(
                             title = "Attendance",
                             value = "$attendancePercentage%",
                             icon = Icons.Default.CalendarToday,
-                            iconColor = ModernEmerald,
+                            iconColor = StatusSuccess,
                             onClick = onNavigateToAttendance,
                             modifier = Modifier.weight(1f)
                         ) {
@@ -626,8 +624,8 @@ fun HomeTabContent(
                                     .fillMaxWidth()
                                     .height(5.dp)
                                     .clip(RoundedCornerShape(3.dp)),
-                                color = ModernEmerald,
-                                trackColor = Color(0xFFE2E8F0)
+                                color = StatusSuccess,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant
                             )
                         }
 
@@ -636,20 +634,20 @@ fun HomeTabContent(
                             title = "Pending Fees",
                             value = "₹$pendingFees",
                             icon = Icons.Default.CurrencyRupee,
-                            iconColor = if (isDue) ModernRose else ModernEmerald,
+                            iconColor = if (isDue) StatusError else StatusSuccess,
                             onClick = onNavigateToFees,
                             modifier = Modifier.weight(1f)
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = if (isDue) Color(0xFFFEE2E2) else Color(0xFFECFDF5),
+                                color = if (isDue) Color(0xFFFEE2E2) else StatusSuccessBg,
                                 border = BorderStroke(1.dp, if (isDue) Color(0xFFFCA5A5) else Color(0xFFA7F3D0))
                             ) {
                                 Text(
                                     text = if (isDue) "PAY DUE" else "PAID IN FULL",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isDue) ModernRose else ModernEmerald,
+                                    color = if (isDue) StatusError else StatusSuccess,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
@@ -664,7 +662,7 @@ fun HomeTabContent(
                             title = "Average Mark",
                             value = "$averageScore%",
                             icon = Icons.Default.Assessment,
-                            iconColor = PrimaryBlue,
+                            iconColor = BrandPrimary,
                             onClick = onNavigateToResults,
                             modifier = Modifier.weight(1f)
                         ) {
@@ -674,8 +672,8 @@ fun HomeTabContent(
                                     .fillMaxWidth()
                                     .height(5.dp)
                                     .clip(RoundedCornerShape(3.dp)),
-                                color = PrimaryBlue,
-                                trackColor = Color(0xFFE2E8F0)
+                                color = BrandPrimary,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant
                             )
                         }
 
@@ -683,20 +681,20 @@ fun HomeTabContent(
                             title = "Offline Notes",
                             value = "$downloadedCount Files",
                             icon = Icons.Default.FileDownload,
-                            iconColor = ModernViolet,
+                            iconColor = AccentIndigo,
                             onClick = onNavigateToDownloads,
                             modifier = Modifier.weight(1f)
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = Color(0xFFEEF2FF),
+                                color = AccentIndigoBg,
                                 border = BorderStroke(1.dp, Color(0xFFC7D2FE))
                             ) {
                                 Text(
                                     text = "OFFLINE READY",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = ModernViolet,
+                                    color = AccentIndigo,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
@@ -719,11 +717,11 @@ fun HomeTabContent(
                             title = "Total Enrolled",
                             value = "$totalStudentsCount",
                             icon = Icons.Default.People,
-                            iconColor = PrimaryBlue,
+                            iconColor = BrandPrimary,
                             onClick = onNavigateToAdminStudents,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Active Batches", fontSize = 11.sp, color = Color.Gray)
+                            Text("Active Batches", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
 
                         val hasPending = pendingApprovalsCount > 0
@@ -731,11 +729,11 @@ fun HomeTabContent(
                             title = "Pending Approvals",
                             value = "$pendingApprovalsCount",
                             icon = Icons.Default.HowToReg,
-                            iconColor = if (hasPending) ModernRose else ModernEmerald,
+                            iconColor = if (hasPending) StatusError else StatusSuccess,
                             onClick = onNavigateToAdminApprovals,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text(if (hasPending) "Review Required" else "All Cleared", fontSize = 11.sp, color = if (hasPending) ModernRose else ModernEmerald, fontWeight = FontWeight.Bold)
+                            Text(if (hasPending) "Review Required" else "All Cleared", fontSize = 11.sp, color = if (hasPending) StatusError else StatusSuccess, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -747,22 +745,22 @@ fun HomeTabContent(
                             title = "Open Doubts",
                             value = "$totalDoubtTicketsCount",
                             icon = Icons.AutoMirrored.Filled.LiveHelp,
-                            iconColor = ModernAmber,
+                            iconColor = BrandAccent,
                             onClick = onNavigateToOnDemand,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Awaiting Faculty", fontSize = 11.sp, color = Color.Gray)
+                            Text("Awaiting Faculty", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
 
                         StatCard(
                             title = "Active Quizzes",
                             value = "$activeQuizzesCount",
                             icon = Icons.Default.Extension,
-                            iconColor = ModernEmerald,
+                            iconColor = StatusSuccess,
                             onClick = onNavigateToAdminQuizzes,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Running Live", fontSize = 11.sp, color = Color.Gray)
+                            Text("Running Live", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -788,11 +786,10 @@ fun HomeTabContent(
                     .padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Mathematics Card
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier
                         .width(170.dp)
                         .clickable { onNavigateToQuiz() }
@@ -800,28 +797,27 @@ fun HomeTabContent(
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text("📐", fontSize = 24.sp)
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text("Mathematics", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("Quadratic Eqns", fontSize = 11.sp, color = Color(0xFF475569), fontWeight = FontWeight.Medium)
+                        Text("Mathematics", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Quadratic Eqns", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
                         Spacer(modifier = Modifier.height(12.dp))
                         LinearProgressIndicator(
                             progress = { 0.75f },
-                            color = PrimaryBlue,
-                            trackColor = Color(0xFFEFF6FF),
+                            color = BrandPrimary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(4.dp)
                                 .clip(RoundedCornerShape(2.dp))
                         )
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text("9/12 Chapters • 75%", fontSize = 10.sp, color = Color(0xFF475569), fontWeight = FontWeight.Bold)
+                        Text("9/12 Chapters • 75%", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
                     }
                 }
 
-                // Science / Physics Card
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier
                         .width(170.dp)
                         .clickable { onNavigateToQuiz() }
@@ -829,28 +825,27 @@ fun HomeTabContent(
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text("⚡", fontSize = 24.sp)
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text("Physics", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("Electricity & Optics", fontSize = 11.sp, color = Color(0xFF475569), fontWeight = FontWeight.Medium)
+                        Text("Physics", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Electricity & Optics", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
                         Spacer(modifier = Modifier.height(12.dp))
                         LinearProgressIndicator(
                             progress = { 0.60f },
-                            color = ModernAmber,
-                            trackColor = Color(0xFFFEF3C7),
+                            color = BrandAccent,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(4.dp)
                                 .clip(RoundedCornerShape(2.dp))
                         )
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text("6/10 Chapters • 60%", fontSize = 10.sp, color = Color(0xFF475569), fontWeight = FontWeight.Bold)
+                        Text("6/10 Chapters • 60%", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
                     }
                 }
 
-                // Chemistry Card
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier
                         .width(170.dp)
                         .clickable { onNavigateToQuiz() }
@@ -858,20 +853,20 @@ fun HomeTabContent(
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text("🧪", fontSize = 24.sp)
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text("Chemistry", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("Carbon Compounds", fontSize = 11.sp, color = Color(0xFF475569), fontWeight = FontWeight.Medium)
+                        Text("Chemistry", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Carbon Compounds", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
                         Spacer(modifier = Modifier.height(12.dp))
                         LinearProgressIndicator(
                             progress = { 0.85f },
-                            color = ModernEmerald,
-                            trackColor = Color(0xFFECFDF5),
+                            color = StatusSuccess,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(4.dp)
                                 .clip(RoundedCornerShape(2.dp))
                         )
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text("11/13 Chapters • 85%", fontSize = 10.sp, color = Color(0xFF475569), fontWeight = FontWeight.Bold)
+                        Text("11/13 Chapters • 85%", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -884,8 +879,8 @@ fun HomeTabContent(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
                 shape = RoundedCornerShape(20.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 shadowElevation = 1.dp
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -897,14 +892,14 @@ fun HomeTabContent(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("🎯", fontSize = 16.sp)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("DAILY PRACTICE PROBLEM", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = PrimaryBlue)
+                            Text("DAILY PRACTICE PROBLEM", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                         }
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFEFF6FF),
+                            color = BrandPrimaryContainer,
                             border = BorderStroke(1.dp, Color(0xFFBFDBFE))
                         ) {
-                            Text("+50 Streak XP", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                            Text("+50 Streak XP", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = BrandPrimary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
                         }
                     }
 
@@ -923,7 +918,7 @@ fun HomeTabContent(
                     Button(
                         onClick = onNavigateToQuiz,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                        colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text("Solve Challenge in Practice Quiz →", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White)

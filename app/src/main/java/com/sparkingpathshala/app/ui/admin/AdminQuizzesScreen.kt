@@ -28,14 +28,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.sparkingpathshala.app.ui.theme.RealisticButton
+import com.sparkingpathshala.app.ui.theme.AppPrimaryButton
 import kotlinx.coroutines.launch
 import com.sparkingpathshala.app.data.remote.AdminQuizInfo
 import com.sparkingpathshala.app.data.remote.AiQuizRequest
 import com.sparkingpathshala.app.data.remote.ManualQuestion
 import com.sparkingpathshala.app.data.remote.ManualQuizRequest
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
-import com.sparkingpathshala.app.ui.theme.SecondaryGold
+import com.sparkingpathshala.app.ui.theme.BrandAccent
 
 fun isQuizActive(scheduledStart: String): Boolean {
     if (scheduledStart.isBlank()) return true
@@ -230,7 +230,7 @@ fun AdminQuizzesScreen(
                             text = if (creatorMode == "manual") "Manual Quiz Creator" else "AI Quiz Generator",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = SecondaryGold
+                            color = BrandAccent
                         )
 
                         // Subject & Class row
@@ -246,7 +246,7 @@ fun AdminQuizzesScreen(
                                         value = subject,
                                         onValueChange = {},
                                         readOnly = true,
-                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = SecondaryGold) },
+                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = BrandAccent) },
                                         modifier = Modifier.fillMaxWidth(),
                                         enabled = false,
                                         colors = OutlinedTextFieldDefaults.colors(
@@ -276,7 +276,7 @@ fun AdminQuizzesScreen(
                                         value = classSelection,
                                         onValueChange = {},
                                         readOnly = true,
-                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = SecondaryGold) },
+                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = BrandAccent) },
                                         modifier = Modifier.fillMaxWidth(),
                                         enabled = false,
                                         colors = OutlinedTextFieldDefaults.colors(
@@ -317,7 +317,7 @@ fun AdminQuizzesScreen(
                                         unfocusedTextColor = Color.White,
                                         focusedContainerColor = Color(0xFF16161B),
                                         unfocusedContainerColor = Color(0xFF16161B),
-                                        focusedBorderColor = SecondaryGold,
+                                        focusedBorderColor = BrandAccent,
                                         unfocusedBorderColor = Color.Gray.copy(alpha = 0.3f)
                                     ),
                                     shape = RoundedCornerShape(12.dp)
@@ -332,7 +332,7 @@ fun AdminQuizzesScreen(
                                         value = quizType,
                                         onValueChange = {},
                                         readOnly = true,
-                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = SecondaryGold) },
+                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = BrandAccent) },
                                         modifier = Modifier.fillMaxWidth(),
                                         enabled = false,
                                         colors = OutlinedTextFieldDefaults.colors(
@@ -364,7 +364,7 @@ fun AdminQuizzesScreen(
                                     value = scheduledDate,
                                     onValueChange = {},
                                     readOnly = true,
-                                    trailingIcon = { Icon(Icons.Default.DateRange, contentDescription = null, tint = SecondaryGold) },
+                                    trailingIcon = { Icon(Icons.Default.DateRange, contentDescription = null, tint = BrandAccent) },
                                     modifier = Modifier.fillMaxWidth(),
                                     enabled = false,
                                     colors = OutlinedTextFieldDefaults.colors(
@@ -393,7 +393,7 @@ fun AdminQuizzesScreen(
                                         value = scheduledHour,
                                         onValueChange = {},
                                         readOnly = true,
-                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = SecondaryGold) },
+                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = BrandAccent) },
                                         modifier = Modifier.fillMaxWidth(),
                                         enabled = false,
                                         colors = OutlinedTextFieldDefaults.colors(
@@ -423,7 +423,7 @@ fun AdminQuizzesScreen(
                                         value = scheduledMinute,
                                         onValueChange = {},
                                         readOnly = true,
-                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = SecondaryGold) },
+                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = BrandAccent) },
                                         modifier = Modifier.fillMaxWidth(),
                                         enabled = false,
                                         colors = OutlinedTextFieldDefaults.colors(
@@ -453,7 +453,7 @@ fun AdminQuizzesScreen(
                                         value = scheduledAmPm,
                                         onValueChange = {},
                                         readOnly = true,
-                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = SecondaryGold) },
+                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = BrandAccent) },
                                         modifier = Modifier.fillMaxWidth(),
                                         enabled = false,
                                         colors = OutlinedTextFieldDefaults.colors(
@@ -495,7 +495,7 @@ fun AdminQuizzesScreen(
                                         onValueChange = { qText = it },
                                         placeholder = { Text("Question Text", color = Color.Gray, fontSize = 13.sp) },
                                         modifier = Modifier.fillMaxWidth(),
-                                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = SecondaryGold, unfocusedBorderColor = Color.Gray.copy(alpha = 0.3f))
+                                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = BrandAccent, unfocusedBorderColor = Color.Gray.copy(alpha = 0.3f))
                                     )
 
                                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -513,7 +513,7 @@ fun AdminQuizzesScreen(
                                         onValueChange = { explanation = it },
                                         placeholder = { Text("Explanation", color = Color.Gray, fontSize = 13.sp) },
                                         modifier = Modifier.fillMaxWidth(),
-                                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = SecondaryGold)
+                                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = BrandAccent)
                                     )
 
                                     Row(
@@ -528,7 +528,7 @@ fun AdminQuizzesScreen(
                                                     RadioButton(
                                                         selected = correctOpt == opt,
                                                         onClick = { correctOpt = opt },
-                                                        colors = RadioButtonDefaults.colors(selectedColor = SecondaryGold, unselectedColor = Color.Gray)
+                                                        colors = RadioButtonDefaults.colors(selectedColor = BrandAccent, unselectedColor = Color.Gray)
                                                     )
                                                     Text(opt, color = Color.White, fontSize = 11.sp)
                                                 }
@@ -554,7 +554,7 @@ fun AdminQuizzesScreen(
                                                 )
                                                 qText = ""; optA = ""; optB = ""; optC = ""; optD = ""; explanation = ""
                                             },
-                                            colors = ButtonDefaults.buttonColors(containerColor = SecondaryGold, contentColor = Color.Black),
+                                            colors = ButtonDefaults.buttonColors(containerColor = BrandAccent, contentColor = Color.Black),
                                             shape = RoundedCornerShape(8.dp),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                         ) {
@@ -566,7 +566,7 @@ fun AdminQuizzesScreen(
                         }
 
                         // Submit builder button
-                        RealisticButton(
+                        AppPrimaryButton(
                             onClick = {
                                 val effectiveChapter = chapterName.trim().ifBlank { "$subject Comprehensive Quiz" }
                                 val dateStr = scheduledDate.trim()
@@ -831,7 +831,7 @@ fun AdminQuizzesScreen(
                 if (isLoading) {
                     item {
                         Box(modifier = Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = SecondaryGold)
+                            CircularProgressIndicator(color = BrandAccent)
                         }
                     }
                 } else if (quizzes.isEmpty()) {
