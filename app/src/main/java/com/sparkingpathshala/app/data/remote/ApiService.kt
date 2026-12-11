@@ -427,8 +427,8 @@ interface ApiService {
 }
 
 data class AppVersionResponse(
-    @SerializedName("latestVersionCode") val latestVersionCode: Int = 31,
-    @SerializedName("latestVersionName") val latestVersionName: String = "3.1",
+    @SerializedName("latestVersionCode") val latestVersionCode: Int = 34,
+    @SerializedName("latestVersionName") val latestVersionName: String = "3.4",
     @SerializedName("minSupportedVersionCode") val minSupportedVersionCode: Int = 20,
     @SerializedName("forceUpdate") val forceUpdate: Boolean = false,
     @SerializedName("sessionLifetimeDays") val sessionLifetimeDays: Int = 7,

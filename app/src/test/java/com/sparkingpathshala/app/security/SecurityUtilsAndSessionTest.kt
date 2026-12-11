@@ -293,4 +293,73 @@ class SecurityUtilsAndSessionTest {
         assertEquals("admin", user.role)
         assertEquals("jwt_admin_tok", user.token)
     }
+
+    @Test
+    fun auth401Interceptor_ignoresOptionalEndpoints_andRevokesOnCoreEndpoint() {
+        val serverSocket = java.net.ServerSocket(0)
+        val serverThread = Thread {
+            try {
+                repeat(3) {
+                    serverSocket.accept().use { socket ->
+                        val reader = socket.getInputStream().bufferedReader()
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            if (line.isEmpty()) break
+                        }
+                        val httpResponse = "HTTP/1.1 401 Unauthorized\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+                        socket.getOutputStream().write(httpResponse.toByteArray())
+                        socket.getOutputStream().flush()
+                    }
+                }
+            } catch (_: Exception) {}
+        }.apply { isDaemon = true; start() }
+
+        val mockDb = mock(AppDatabase::class.java)
+        val fakeUserDao = com.sparkingpathshala.app.data.RepositoryTest.FakeUserDao()
+        runBlocking {
+            fakeUserDao.insertUser(
+                UserEntity("stu_401", "Student", "s@test.com", "SP-1", "Class 10", SecurityUtils.encrypt("tok"), "student")
+            )
+        }
+        `when`(mockDb.userDao()).thenReturn(fakeUserDao)
+        `when`(mockDb.feeDao()).thenReturn(mock(FeeDao::class.java))
+        `when`(mockDb.resultDao()).thenReturn(mock(ResultDao::class.java))
+        `when`(mockDb.attendanceDao()).thenReturn(com.sparkingpathshala.app.data.RepositoryTest.FakeAttendanceDao())
+        `when`(mockDb.studyMaterialDao()).thenReturn(com.sparkingpathshala.app.data.RepositoryTest.FakeStudyMaterialDao())
+        `when`(mockDb.quizDao()).thenReturn(com.sparkingpathshala.app.data.RepositoryTest.FakeQuizDao())
+        `when`(mockDb.questionDao()).thenReturn(com.sparkingpathshala.app.data.RepositoryTest.FakeQuestionDao())
+        `when`(mockDb.homeworkDao()).thenReturn(com.sparkingpathshala.app.data.RepositoryTest.FakeHomeworkDao())
+        `when`(mockDb.notificationDao()).thenReturn(com.sparkingpathshala.app.data.RepositoryTest.FakeNotificationDao())
+
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+        val client = OkHttpClient.Builder()
+            .addInterceptor(
+                com.sparkingpathshala.app.data.remote.NetworkClientFactory.buildAuth401Interceptor(
+                    database = mockDb,
+                    applicationScope = scope,
+                    httpCache = null,
+                    context = null
+                )
+            )
+            .build()
+
+        try {
+            val base = "http://127.0.0.1:${serverSocket.localPort}"
+            client.newCall(Request.Builder().url("$base/api/student/quiz/active").header("Authorization", "Bearer tok").build()).execute().close()
+            client.newCall(Request.Builder().url("$base/api/library/resources/premium-material").header("Authorization", "Bearer tok").build()).execute().close()
+            Thread.sleep(150)
+            runBlocking {
+                assertTrue("Optional endpoints returning 401 must not revoke active session", fakeUserDao.getUserDirect() != null)
+            }
+
+            client.newCall(Request.Builder().url("$base/api/student/dashboard").header("Authorization", "Bearer tok").build()).execute().close()
+            Thread.sleep(250)
+            runBlocking {
+                assertEquals("Core endpoint returning 401 must clear active session", null, fakeUserDao.getUserDirect())
+            }
+        } finally {
+            try { serverSocket.close() } catch (_: Exception) {}
+            try { serverThread.join(1000) } catch (_: Exception) {}
+        }
+    }
 }

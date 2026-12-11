@@ -81,12 +81,24 @@ object NetworkClientFactory {
         val request = chain.request()
         val response = chain.proceed(request)
 
+        if (response.code == 429) {
+            runCatching {
+                android.util.Log.w("HttpRateLimit", "HTTP 429 Too Many Requests on ${request.url.encodedPath}")
+            }
+        }
+
         if (response.code == 401) {
             val path = request.url.encodedPath
             val hasAuth = !request.header("Authorization").isNullOrBlank()
             val isAuthEndpoint = path.contains("api/auth/login") || path.contains("api/auth/signup")
+            val isOptionalFeatureEndpoint = path.contains("api/student/quiz/active") ||
+                path.contains("api/library/resources/premium-material")
 
-            if (hasAuth && !isAuthEndpoint) {
+            runCatching {
+                android.util.Log.w("Auth401", "HTTP 401 on $path (hasAuth=$hasAuth, optional=$isOptionalFeatureEndpoint)")
+            }
+
+            if (hasAuth && !isAuthEndpoint && !isOptionalFeatureEndpoint) {
                 try {
                     httpCache?.evictAll()
                 } catch (_: Exception) {}

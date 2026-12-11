@@ -140,6 +140,7 @@ fun AppPrimaryButton(
         enabled = enabled,
         shape = shape,
         color = Color.Transparent,
+        contentColor = Color.White,
         border = topBorder,
         interactionSource = motion.interactionSource
     ) {

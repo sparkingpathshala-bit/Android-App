@@ -157,6 +157,9 @@ object DatabaseEncryptionHelper {
             )
             // Flush plaintext WAL before exporting
             plainDb.rawQuery("PRAGMA journal_mode=DELETE", null).use { it.moveToFirst() }
+            if (!tempEncrypted.exists()) {
+                tempEncrypted.createNewFile()
+            }
             val escapedPath = tempEncrypted.absolutePath.replace("'", "''")
             plainDb.execSQL("ATTACH DATABASE '$escapedPath' AS encrypted KEY \"x'$hexKey'\"")
             plainDb.rawQuery("SELECT sqlcipher_export('encrypted')", null).use { it.moveToFirst() }

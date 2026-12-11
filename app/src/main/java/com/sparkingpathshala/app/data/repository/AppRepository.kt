@@ -250,7 +250,15 @@ class AppRepositoryImpl(
     private val notificationDao = db.notificationDao()
     private val notificationStateStore = NotificationStateStore(appContext)
     private val dashboardSyncMutex = kotlinx.coroutines.sync.Mutex()
+    private val studyMaterialsSyncMutex = kotlinx.coroutines.sync.Mutex()
+    private val homeworkSyncMutex = kotlinx.coroutines.sync.Mutex()
+    private val notificationsSyncMutex = kotlinx.coroutines.sync.Mutex()
+    @Volatile
     private var lastDashboardSyncTime = 0L
+    @Volatile
+    private var lastStudyMaterialsSyncTime = 0L
+    @Volatile
+    private var lastStudyMaterialsSyncUserId: String? = null
     @Volatile
     private var lastHomeworkSyncIso: String? = null
     @Volatile
@@ -262,6 +270,8 @@ class AppRepositoryImpl(
 
     private fun resetSyncCursors() {
         lastDashboardSyncTime = 0L
+        lastStudyMaterialsSyncTime = 0L
+        lastStudyMaterialsSyncUserId = null
         lastHomeworkSyncIso = null
         lastHomeworkSyncUserId = null
         lastNotificationsSyncIso = null
@@ -583,7 +593,9 @@ class AppRepositoryImpl(
                 if (e is kotlinx.coroutines.CancellationException) {
                     throw e
                 }
-                kotlinx.coroutines.delay(currentDelay)
+                val jitterFactor = 0.7 + kotlin.random.Random.nextDouble(0.6)
+                val jitteredDelay = (currentDelay * jitterFactor).toLong().coerceIn(250L, maxDelayMs)
+                kotlinx.coroutines.delay(jitteredDelay)
                 currentDelay = (currentDelay * factor).toLong().coerceAtMost(maxDelayMs)
             }
         }
@@ -593,8 +605,8 @@ class AppRepositoryImpl(
     private suspend fun syncDashboard(): Result<Unit> = withContext(Dispatchers.IO) {
         dashboardSyncMutex.withLock {
             val now = System.currentTimeMillis()
-            if (now - lastDashboardSyncTime < 3000L) {
-                // Debounce rapid duplicate calls within 3 seconds
+            if (now - lastDashboardSyncTime < 15_000L) {
+                // Debounce rapid duplicate calls within 15 seconds
                 return@withContext Result.success(Unit)
             }
             try {
@@ -691,48 +703,56 @@ class AppRepositoryImpl(
     }
 
     override suspend fun syncStudyMaterials(): Result<Unit> = withContext(Dispatchers.IO) {
-        try {
-            val token = getAuthToken()
-            val user = userDao.getUserDirect()
-            val uid = user?.id ?: "guest"
-            val allResources = if (user.isAdmin() && token.isNotEmpty()) {
-                try { retryWithExponentialBackoff { api.getAllLibraryResourcesAdmin(token) }.resources } catch (e: Exception) { emptyList() }
-            } else {
-                val guides = try { retryWithExponentialBackoff { api.getLibraryResources(token, "guides") }.resources } catch (e: Exception) { emptyList() }
-                val qBanks = try { retryWithExponentialBackoff { api.getLibraryResources(token, "question-bank") }.resources } catch (e: Exception) { emptyList() }
-                val testSeries = try { retryWithExponentialBackoff { api.getLibraryResources(token, "test-series") }.resources } catch (e: Exception) { emptyList() }
-                val notes = try { retryWithExponentialBackoff { api.getLibraryResources(token, "notes") }.resources } catch (e: Exception) { emptyList() }
-                val premium = if (token.isNotEmpty()) {
-                    try { retryWithExponentialBackoff { api.getLibraryResources(token, "premium-material") }.resources } catch (e: Exception) { emptyList() }
-                } else emptyList()
-                guides + qBanks + testSeries + notes + premium
-            }
-
-            if (allResources.isNotEmpty()) {
-                val downloadedMap = studyMaterialDao.getAllDownloadedMaterials(uid).associateBy { it.id }
-                val materials = allResources.map { res ->
-                    val existing = downloadedMap[res.id]
-                    val fileExists = existing != null && existing.localPath.isNotBlank() && java.io.File(existing.localPath).exists()
-                    StudyMaterialEntity(
-                        id = res.id,
-                        title = res.title,
-                        description = "${res.subject} Material - Category: ${res.category}",
-                        subject = res.subject,
-                        fileUrl = "api/library/resources/${res.id}/download",
-                        localPath = if (fileExists) existing.localPath else "",
-                        isDownloaded = fileExists,
-                        classLevel = res.classSelection,
-                        category = res.category,
-                        status = res.status ?: "active",
-                        allowedEmails = res.allowedEmails,
-                        userId = uid
-                    )
+        studyMaterialsSyncMutex.withLock {
+            try {
+                val token = getAuthToken()
+                val user = userDao.getUserDirect()
+                val uid = user?.id ?: "guest"
+                val now = System.currentTimeMillis()
+                if (lastStudyMaterialsSyncUserId == uid && (now - lastStudyMaterialsSyncTime) < 30_000L) {
+                    return@withContext Result.success(Unit)
                 }
-                studyMaterialDao.replaceMaterials(uid, materials)
+                val allResources = if (user.isAdmin() && token.isNotEmpty()) {
+                    try { retryWithExponentialBackoff { api.getAllLibraryResourcesAdmin(token) }.resources } catch (e: Exception) { emptyList() }
+                } else {
+                    val guides = try { retryWithExponentialBackoff { api.getLibraryResources(token, "guides") }.resources } catch (e: Exception) { emptyList() }
+                    val qBanks = try { retryWithExponentialBackoff { api.getLibraryResources(token, "question-bank") }.resources } catch (e: Exception) { emptyList() }
+                    val testSeries = try { retryWithExponentialBackoff { api.getLibraryResources(token, "test-series") }.resources } catch (e: Exception) { emptyList() }
+                    val notes = try { retryWithExponentialBackoff { api.getLibraryResources(token, "notes") }.resources } catch (e: Exception) { emptyList() }
+                    val premium = if (token.isNotEmpty()) {
+                        try { retryWithExponentialBackoff { api.getLibraryResources(token, "premium-material") }.resources } catch (e: Exception) { emptyList() }
+                    } else emptyList()
+                    guides + qBanks + testSeries + notes + premium
+                }
+
+                if (allResources.isNotEmpty()) {
+                    val downloadedMap = studyMaterialDao.getAllDownloadedMaterials(uid).associateBy { it.id }
+                    val materials = allResources.map { res ->
+                        val existing = downloadedMap[res.id]
+                        val fileExists = existing != null && existing.localPath.isNotBlank() && java.io.File(existing.localPath).exists()
+                        StudyMaterialEntity(
+                            id = res.id,
+                            title = res.title,
+                            description = "${res.subject} Material - Category: ${res.category}",
+                            subject = res.subject,
+                            fileUrl = "api/library/resources/${res.id}/download",
+                            localPath = if (fileExists) existing.localPath else "",
+                            isDownloaded = fileExists,
+                            classLevel = res.classSelection,
+                            category = res.category,
+                            status = res.status ?: "active",
+                            allowedEmails = res.allowedEmails,
+                            userId = uid
+                        )
+                    }
+                    studyMaterialDao.replaceMaterials(uid, materials)
+                }
+                lastStudyMaterialsSyncUserId = uid
+                lastStudyMaterialsSyncTime = System.currentTimeMillis()
+                Result.success(Unit)
+            } catch (e: Exception) {
+                safeFailure(e, "Operation failed. Please check your connection and try again.")
             }
-            Result.success(Unit)
-        } catch (e: Exception) {
-            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
@@ -1465,6 +1485,7 @@ class AppRepositoryImpl(
                 allowedEmails = allowedEmails
             )
             api.uploadStudyMaterial(token, payload)
+            lastStudyMaterialsSyncTime = 0L
             Result.success(Unit)
         } catch (e: Exception) {
             safeFailure(e, "Operation failed. Please check your connection and try again.")
@@ -1515,6 +1536,7 @@ class AppRepositoryImpl(
                     )
                 )
             }
+            lastStudyMaterialsSyncTime = 0L
             Result.success(Unit)
         } catch (e: Exception) {
             safeFailure(e, "Operation failed. Please check your connection and try again.")
@@ -1528,6 +1550,7 @@ class AppRepositoryImpl(
             val uid = activeUserIdOrNull() ?: return@withContext Result.failure(Exception("Not authenticated"))
             api.deleteResource(token, id)
             db.studyMaterialDao().deleteMaterial(uid, id)
+            lastStudyMaterialsSyncTime = 0L
             Result.success(Unit)
         } catch (e: Exception) {
             safeFailure(e, "Operation failed. Please check your connection and try again.")
@@ -1556,6 +1579,7 @@ class AppRepositoryImpl(
                 allowedEmails = allowedEmails
             )
             api.updateLibraryResource(token, id, payload)
+            lastStudyMaterialsSyncTime = 0L
             val existing = db.studyMaterialDao().getMaterialById(uid, id)
             if (existing != null) {
                 db.studyMaterialDao().updateMaterial(
@@ -1887,6 +1911,7 @@ class AppRepositoryImpl(
             val token = getAuthToken()
             if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
             api.verifyPayment(token, VerifyPaymentRequest(txnRefId, utrNumber))
+            lastDashboardSyncTime = 0L
             Result.success(Unit)
         } catch (e: Exception) {
             safeFailure(e, "Operation failed. Please check your connection and try again.")
@@ -2459,94 +2484,98 @@ class AppRepositoryImpl(
     }
 
     override suspend fun syncHomework(): Result<Unit> = withContext(Dispatchers.IO) {
-        try {
-            val token = getAuthToken()
-            val user = userDao.getUserDirect() ?: return@withContext Result.failure(Exception("User not found"))
-            val uid = user.id
-            val cursor = if (lastHomeworkSyncUserId == uid) lastHomeworkSyncIso else null
-            val items = if (user.isAdmin()) {
-                if (token.isEmpty()) emptyList() else api.getAdminHomework(token, page = 1, limit = 50, updatedAfter = cursor).homework
-            } else {
-                if (token.isEmpty()) emptyList() else api.getStudentHomework(token, page = 1, limit = 50, updatedAfter = cursor).homework
+        homeworkSyncMutex.withLock {
+            try {
+                val token = getAuthToken()
+                val user = userDao.getUserDirect() ?: return@withContext Result.failure(Exception("User not found"))
+                val uid = user.id
+                val cursor = if (lastHomeworkSyncUserId == uid) lastHomeworkSyncIso else null
+                val items = if (user.isAdmin()) {
+                    if (token.isEmpty()) emptyList() else api.getAdminHomework(token, page = 1, limit = 50, updatedAfter = cursor).homework
+                } else {
+                    if (token.isEmpty()) emptyList() else api.getStudentHomework(token, page = 1, limit = 50, updatedAfter = cursor).homework
+                }
+                val entities = items.map { item ->
+                    val rawId = item.id?.toString() ?: ""
+                    val idStr = if (rawId.endsWith(".0")) rawId.removeSuffix(".0") else rawId.ifBlank { "hw_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(6)}" }
+                    val subjectStr = item.subject?.ifBlank { null } ?: "General"
+                    val classStr = item.classLevel?.ifBlank { null } ?: "All"
+                    val titleStr = item.topic?.ifBlank { null } ?: item.subject?.ifBlank { null }?.let { "$it Homework" } ?: "General Homework"
+                    HomeworkEntity(
+                        id = idStr,
+                        title = titleStr,
+                        description = item.questionText ?: "",
+                        subject = subjectStr,
+                        classLevel = classStr,
+                        topic = item.topic,
+                        fileUrl = item.imageName ?: "",
+                        fileType = if (item.imageName?.endsWith(".pdf", ignoreCase = true) == true) "PDF" else "IMAGE",
+                        dueDate = item.assignedDate ?: "",
+                        createdAt = System.currentTimeMillis(),
+                        userId = uid
+                    )
+                }
+                if (entities.isNotEmpty()) {
+                    homeworkDao.insertHomework(entities)
+                }
+                lastHomeworkSyncUserId = uid
+                lastHomeworkSyncIso = java.time.Instant.now().toString()
+                Result.success(Unit)
+            } catch (e: Exception) {
+                safeFailure(e, "Operation failed. Please check your connection and try again.")
             }
-            val entities = items.map { item ->
-                val rawId = item.id?.toString() ?: ""
-                val idStr = if (rawId.endsWith(".0")) rawId.removeSuffix(".0") else rawId.ifBlank { "hw_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(6)}" }
-                val subjectStr = item.subject?.ifBlank { null } ?: "General"
-                val classStr = item.classLevel?.ifBlank { null } ?: "All"
-                val titleStr = item.topic?.ifBlank { null } ?: item.subject?.ifBlank { null }?.let { "$it Homework" } ?: "General Homework"
-                HomeworkEntity(
-                    id = idStr,
-                    title = titleStr,
-                    description = item.questionText ?: "",
-                    subject = subjectStr,
-                    classLevel = classStr,
-                    topic = item.topic,
-                    fileUrl = item.imageName ?: "",
-                    fileType = if (item.imageName?.endsWith(".pdf", ignoreCase = true) == true) "PDF" else "IMAGE",
-                    dueDate = item.assignedDate ?: "",
-                    createdAt = System.currentTimeMillis(),
-                    userId = uid
-                )
-            }
-            if (entities.isNotEmpty()) {
-                homeworkDao.insertHomework(entities)
-            }
-            lastHomeworkSyncUserId = uid
-            lastHomeworkSyncIso = java.time.Instant.now().toString()
-            Result.success(Unit)
-        } catch (e: Exception) {
-            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 
     override suspend fun syncNotifications(): Result<Unit> = withContext(Dispatchers.IO) {
-        try {
-            val token = getAuthToken()
-            val uid = activeUserIdOrNull() ?: return@withContext Result.success(Unit)
-            if (token.isEmpty()) return@withContext Result.success(Unit)
-            val cursor = if (lastNotificationsSyncUserId == uid) lastNotificationsSyncIso else null
-            val res = api.getNotifications(token, page = 1, limit = 50, updatedAfter = cursor)
-            val state = notificationStateStore.snapshot(uid)
-            val localReadIds = runCatching { notificationDao.getReadNotificationIdsForUser(uid).toSet() }.getOrElse { emptySet() }
-            val entities = res.notifications.mapNotNull { item ->
-                if (item.isHidden == 1) return@mapNotNull null
-                val idStr = normalizeNotificationId(item.id)
-                if (idStr.isBlank() || idStr in state.deletedIds) return@mapNotNull null
+        notificationsSyncMutex.withLock {
+            try {
+                val token = getAuthToken()
+                val uid = activeUserIdOrNull() ?: return@withContext Result.success(Unit)
+                if (token.isEmpty()) return@withContext Result.success(Unit)
+                val cursor = if (lastNotificationsSyncUserId == uid) lastNotificationsSyncIso else null
+                val res = api.getNotifications(token, page = 1, limit = 50, updatedAfter = cursor)
+                val state = notificationStateStore.snapshot(uid)
+                val localReadIds = runCatching { notificationDao.getReadNotificationIdsForUser(uid).toSet() }.getOrElse { emptySet() }
+                val entities = res.notifications.mapNotNull { item ->
+                    if (item.isHidden == 1) return@mapNotNull null
+                    val idStr = normalizeNotificationId(item.id)
+                    if (idStr.isBlank() || idStr in state.deletedIds) return@mapNotNull null
 
-                val parsedTime = parseNotificationTimestampMillis(item.createdAt)
-                if (parsedTime != null && state.clearedBeforeMs > 0L && parsedTime <= state.clearedBeforeMs) {
-                    return@mapNotNull null
+                    val parsedTime = parseNotificationTimestampMillis(item.createdAt)
+                    if (parsedTime != null && state.clearedBeforeMs > 0L && parsedTime <= state.clearedBeforeMs) {
+                        return@mapNotNull null
+                    }
+
+                    val time = parsedTime ?: System.currentTimeMillis()
+                    val alreadyRead = item.isRead == 1 ||
+                        idStr in localReadIds ||
+                        idStr in state.readIds ||
+                        (parsedTime != null && state.markedAllReadBeforeMs > 0L && parsedTime <= state.markedAllReadBeforeMs)
+
+                    NotificationEntity(
+                        id = idStr,
+                        recipientRole = "student",
+                        targetClass = "All",
+                        targetUserId = uid,
+                        title = item.title,
+                        message = item.message,
+                        category = item.type.uppercase(),
+                        isRead = alreadyRead,
+                        actionRoute = item.linkTab,
+                        timestamp = time,
+                        userId = uid
+                    )
                 }
-
-                val time = parsedTime ?: System.currentTimeMillis()
-                val alreadyRead = item.isRead == 1 ||
-                    idStr in localReadIds ||
-                    idStr in state.readIds ||
-                    (parsedTime != null && state.markedAllReadBeforeMs > 0L && parsedTime <= state.markedAllReadBeforeMs)
-
-                NotificationEntity(
-                    id = idStr,
-                    recipientRole = "student",
-                    targetClass = "All",
-                    targetUserId = uid,
-                    title = item.title,
-                    message = item.message,
-                    category = item.type.uppercase(),
-                    isRead = alreadyRead,
-                    actionRoute = item.linkTab,
-                    timestamp = time,
-                    userId = uid
-                )
+                if (entities.isNotEmpty()) {
+                    notificationDao.insertNotifications(entities)
+                }
+                lastNotificationsSyncUserId = uid
+                lastNotificationsSyncIso = java.time.Instant.now().toString()
+                Result.success(Unit)
+            } catch (e: Exception) {
+                safeFailure(e, "Operation failed. Please check your connection and try again.")
             }
-            if (entities.isNotEmpty()) {
-                notificationDao.insertNotifications(entities)
-            }
-            lastNotificationsSyncUserId = uid
-            lastNotificationsSyncIso = java.time.Instant.now().toString()
-            Result.success(Unit)
-        } catch (e: Exception) {
-            safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
     }
 

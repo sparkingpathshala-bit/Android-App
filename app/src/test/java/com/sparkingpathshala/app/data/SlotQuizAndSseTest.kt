@@ -81,4 +81,58 @@ class SlotQuizAndSseTest {
         assertEquals(AppRepositoryImpl.SSE_MAX_BACKOFF_MS, AppRepositoryImpl.computeNextSseBackoffMs(16_000L))
         assertEquals(AppRepositoryImpl.SSE_MAX_BACKOFF_MS, AppRepositoryImpl.computeNextSseBackoffMs(60_000L))
     }
+
+    @Test
+    fun practiceQuizQuestionBank_avoidsSeenAndLastRoundQuestions() {
+        val round1 = com.sparkingpathshala.app.data.local.QuestionBank.getQuestions(
+            className = "Class 8",
+            subject = "Science",
+            count = 5
+        )
+        assertEquals(5, round1.size)
+        val round1Ids = round1.map { it.id }.toSet()
+
+        val round2 = com.sparkingpathshala.app.data.local.QuestionBank.getQuestions(
+            className = "Class 8",
+            subject = "Science",
+            count = 5,
+            seenIds = round1Ids,
+            excludeIds = round1Ids
+        )
+        assertEquals(5, round2.size)
+        assertTrue(
+            "Round 2 must not repeat Round 1 questions",
+            round2.none { it.id in round1Ids }
+        )
+
+        val round3Ids = round1Ids + round2.map { it.id }
+        val round3 = com.sparkingpathshala.app.data.local.QuestionBank.getQuestions(
+            className = "Class 8",
+            subject = "Science",
+            count = 5,
+            seenIds = round3Ids,
+            excludeIds = round2.map { it.id }.toSet()
+        )
+        assertEquals(5, round3.size)
+        assertTrue(
+            "Round 3 must not repeat Round 1 or Round 2 questions",
+            round3.none { it.id in round3Ids }
+        )
+
+        // Wrap-around after all 15 questions are seen must still exclude the immediate last round
+        val allSeen = round3Ids + round3.map { it.id }
+        val round4 = com.sparkingpathshala.app.data.local.QuestionBank.getQuestions(
+            className = "Class 8",
+            subject = "Science",
+            count = 5,
+            seenIds = allSeen,
+            excludeIds = round3.map { it.id }.toSet()
+        )
+        assertEquals(5, round4.size)
+        val round3OnlyIds = round3.map { it.id }.toSet()
+        assertTrue(
+            "Wrap-around round must still avoid immediate last round questions",
+            round4.none { it.id in round3OnlyIds }
+        )
+    }
 }

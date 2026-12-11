@@ -14,7 +14,14 @@ class ViewModelFactory(private val repository: AppRepository) : ViewModelProvide
         modelClass.isAssignableFrom(AuthViewModel::class.java) ->
             requireNotNull(modelClass.cast(AuthViewModel(repository)))
         modelClass.isAssignableFrom(DashboardViewModel::class.java) ->
-            requireNotNull(modelClass.cast(DashboardViewModel(repository)))
+            requireNotNull(
+                modelClass.cast(
+                    DashboardViewModel(
+                        repository = repository,
+                        pollJitterMs = kotlin.random.Random.nextLong(0L, 20_000L)
+                    )
+                )
+            )
         else ->
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
     }

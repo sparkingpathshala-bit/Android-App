@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -44,6 +45,7 @@ fun StudyMaterialScreen(
     viewModel: DashboardViewModel,
     paddingValues: PaddingValues,
     onOpenDrawer: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
     onNavigateToUpload: () -> Unit = {},
     onNavigateToLogin: () -> Unit = {},
     onNavigateToSignup: () -> Unit = {},
@@ -64,7 +66,7 @@ fun StudyMaterialScreen(
     var selectedCategory by remember { mutableStateOf(if (isPremiumOnly) "premium-material" else "All") }
     var selectedClass by remember(studentClass, isAdmin, isGuest) { mutableStateOf(if (isAdmin || isGuest) "All" else studentClass) }
     var selectedSubject by remember { mutableStateOf("All") }
-    var selectedSortOption by remember { mutableStateOf("Latest First") }
+    var selectedSortOption by remember { mutableStateOf("Latest") }
     var filterDownloadedOnly by remember { mutableStateOf(false) }
     var showGuestGateDialog by remember { mutableStateOf(false) }
     
@@ -111,7 +113,7 @@ fun StudyMaterialScreen(
         }
 
         when (selectedSortOption) {
-            "Title (A-Z)" -> filtered.sortedBy { it.title.lowercase() }
+            "A-Z", "Title (A-Z)" -> filtered.sortedBy { it.title.lowercase() }
             "Title (Z-A)" -> filtered.sortedByDescending { it.title.lowercase() }
             "Subject" -> filtered.sortedBy { it.subject.lowercase() }
             "Oldest First" -> filtered.sortedBy { it.id }
@@ -135,6 +137,7 @@ fun StudyMaterialScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(BrandGradient)
+                    .then(if (isPremiumOnly) Modifier.statusBarsPadding() else Modifier)
                     .padding(vertical = 10.dp, horizontal = 16.dp)
             ) {
                 Row(
@@ -146,17 +149,32 @@ fun StudyMaterialScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         AppCircleIconButton(
-                            icon = Icons.Default.Menu,
-                            contentDescription = "Menu",
-                            onClick = onOpenDrawer
+                            icon = if (isPremiumOnly) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Menu,
+                            contentDescription = if (isPremiumOnly) "Back" else "Menu",
+                            onClick = {
+                                if (isPremiumOnly) {
+                                    (onBack ?: onOpenDrawer)()
+                                } else {
+                                    onOpenDrawer()
+                                }
+                            }
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (isPremiumOnly) "Premium Study Hub" else "Digital Library",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = if (isPremiumOnly) "Premium Study Hub" else "Digital Library",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            if (isPremiumOnly) {
+                                Text(
+                                    text = "Curated exclusive notes & modules",
+                                    fontSize = 11.sp,
+                                    color = Color.White.copy(alpha = 0.8f)
+                                )
+                            }
+                        }
                     }
 
                     if (isAdmin) {
@@ -208,42 +226,42 @@ fun StudyMaterialScreen(
                 )
             )
             
-            if (!isPremiumOnly) {
-                Spacer(modifier = Modifier.height(12.dp))
-                
-                // Category Selector Chips Row
-                val categories = listOf("All", "Notes", "Guides", "Question Bank", "Test Series")
-                val categoryIds = listOf("All", "notes", "guides", "question-bank", "test-series")
-                
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Downloaded Toggle Chip
-                    FilterChip(
-                        selected = filterDownloadedOnly,
-                        onClick = { filterDownloadedOnly = !filterDownloadedOnly },
-                        label = { Text("Downloaded", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = if (filterDownloadedOnly) Icons.Default.CheckCircle else Icons.Default.CloudDownload,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = if (filterDownloadedOnly) Color.White else BrandPrimary
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color(0xFF2E7D32),
-                            selectedLabelColor = Color.White,
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        border = null
-                    )
+            Spacer(modifier = Modifier.height(10.dp))
 
+            // Category Selector Chips Row
+            val categories = listOf("All", "Notes", "Guides", "Question Bank", "Test Series")
+            val categoryIds = listOf("All", "notes", "guides", "question-bank", "test-series")
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Downloaded Toggle Chip
+                FilterChip(
+                    selected = filterDownloadedOnly,
+                    onClick = { filterDownloadedOnly = !filterDownloadedOnly },
+                    label = { Text("Downloaded", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (filterDownloadedOnly) Icons.Default.CheckCircle else Icons.Default.CloudDownload,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = if (filterDownloadedOnly) Color.White else BrandPrimary
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = Color(0xFF2E7D32),
+                        selectedLabelColor = Color.White,
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    border = null
+                )
+
+                if (!isPremiumOnly) {
                     categories.forEachIndexed { index, name ->
                         val catId = categoryIds[index]
                         val isSelected = selectedCategory == catId
@@ -309,6 +327,7 @@ fun StudyMaterialScreen(
                             onClick = { classExpanded = true },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                         ) {
@@ -343,6 +362,7 @@ fun StudyMaterialScreen(
                         onClick = { subjectExpanded = true },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                     ) {
@@ -370,13 +390,14 @@ fun StudyMaterialScreen(
                 
                 // Sort Dropdown Selector
                 var sortExpanded by remember { mutableStateOf(false) }
-                val sortOptions = listOf("Latest First", "Title (A-Z)", "Subject")
+                val sortOptions = listOf("Latest", "A-Z", "Subject")
 
                 Box(modifier = Modifier.weight(1f)) {
                     OutlinedButton(
                         onClick = { sortExpanded = true },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                     ) {
@@ -467,7 +488,11 @@ fun StudyMaterialScreen(
                 }
                 
                 item {
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(
+                        modifier = Modifier
+                            .height(16.dp)
+                            .then(if (isPremiumOnly) Modifier.navigationBarsPadding() else Modifier)
+                    )
                 }
             }
         }
@@ -633,8 +658,21 @@ fun MaterialCardItem(
             
             Spacer(modifier = Modifier.height(8.dp))
             
+            val formattedCategory = when (material.category.lowercase()) {
+                "notes" -> "Notes"
+                "guides" -> "Study Guide"
+                "question-bank" -> "Question Bank"
+                "test-series" -> "Test Series"
+                "premium-material" -> "Premium Material"
+                else -> material.category.replaceFirstChar { it.uppercase() }
+            }
+            val displaySubtitle = if (material.description.contains("Material - Category:", ignoreCase = true)) {
+                "${material.subject} · $formattedCategory · ${material.classLevel}"
+            } else {
+                material.description
+            }
             Text(
-                text = material.description,
+                text = displaySubtitle,
                 fontSize = 13.sp,
                 color = Color.Gray,
                 maxLines = 3,
@@ -672,9 +710,9 @@ fun MaterialCardItem(
                             modifier = Modifier.height(36.dp),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                         ) {
-                            Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.FolderOpen, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Open", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Open", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
                     } else {
                         if (isDownloading) {
@@ -686,9 +724,9 @@ fun MaterialCardItem(
                                 modifier = Modifier.height(36.dp),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                             ) {
-                                Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.FileDownload, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Download", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("Download", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
                             }
                         }
                     }

@@ -17,7 +17,10 @@ import com.sparkingpathshala.app.ui.navigation.Screen
 import com.sparkingpathshala.app.utils.FileUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -338,5 +341,117 @@ class StreamingFileIoAndNavigationTest {
             vm.viewModelScope.cancel()
             Dispatchers.resetMain()
         }
+    }
+
+    @Test
+    fun syncStudyMaterials_enforcesCooldown_andResetsOnLogout() = runBlocking {
+        val mockDb = mock(AppDatabase::class.java)
+        val fakeUserDao = com.sparkingpathshala.app.data.RepositoryTest.FakeUserDao()
+        `when`(mockDb.userDao()).thenReturn(fakeUserDao)
+        `when`(mockDb.feeDao()).thenReturn(mock(FeeDao::class.java))
+        `when`(mockDb.resultDao()).thenReturn(mock(ResultDao::class.java))
+        `when`(mockDb.attendanceDao()).thenReturn(com.sparkingpathshala.app.data.RepositoryTest.FakeAttendanceDao())
+        `when`(mockDb.studyMaterialDao()).thenReturn(com.sparkingpathshala.app.data.RepositoryTest.FakeStudyMaterialDao())
+        `when`(mockDb.quizDao()).thenReturn(com.sparkingpathshala.app.data.RepositoryTest.FakeQuizDao())
+        `when`(mockDb.questionDao()).thenReturn(com.sparkingpathshala.app.data.RepositoryTest.FakeQuestionDao())
+        `when`(mockDb.homeworkDao()).thenReturn(com.sparkingpathshala.app.data.RepositoryTest.FakeHomeworkDao())
+        `when`(mockDb.notificationDao()).thenReturn(com.sparkingpathshala.app.data.RepositoryTest.FakeNotificationDao())
+
+        var libraryFetchCalls = 0
+        val fakeApi = object : com.sparkingpathshala.app.data.RepositoryTest.FakeApiService() {
+            override suspend fun login(request: LoginRequest): AuthResponse =
+                AuthResponse("tok_stu", UserInfo("stu_cool", "Student", request.email, "Class 10", "student", "approved"))
+
+            override suspend fun getLibraryResources(token: String, category: String, page: Int?, limit: Int?): LibraryResourcesResponse {
+                libraryFetchCalls++
+                return LibraryResourcesResponse(emptyList())
+            }
+        }
+
+        val repo = AppRepositoryImpl(mockDb, fakeApi, OkHttpClient())
+        assertTrue(repo.login("stu@school.in", "pw").isSuccess)
+
+        assertTrue(repo.syncStudyMaterials().isSuccess)
+        val firstRoundCalls = libraryFetchCalls
+        assertEquals(5, firstRoundCalls)
+
+        // Immediate second call within 30s cooldown must not hit the API again
+        assertTrue(repo.syncStudyMaterials().isSuccess)
+        assertEquals("Study material sync within cooldown must skip duplicate API calls", firstRoundCalls, libraryFetchCalls)
+
+        // Logout resets cooldown cursors so next user login syncs fresh
+        repo.logout()
+        assertTrue(repo.login("stu@school.in", "pw").isSuccess)
+        assertTrue(repo.syncStudyMaterials().isSuccess)
+        assertEquals(10, libraryFetchCalls)
+    }
+
+    @Test
+    fun concurrentLoad_100ParallelSyncs_deduplicatesAndHandles429WithoutLogout() = runBlocking {
+        val mockDb = mock(AppDatabase::class.java)
+        val fakeUserDao = com.sparkingpathshala.app.data.RepositoryTest.FakeUserDao()
+        `when`(mockDb.userDao()).thenReturn(fakeUserDao)
+        `when`(mockDb.feeDao()).thenReturn(mock(FeeDao::class.java))
+        `when`(mockDb.resultDao()).thenReturn(mock(ResultDao::class.java))
+        `when`(mockDb.attendanceDao()).thenReturn(com.sparkingpathshala.app.data.RepositoryTest.FakeAttendanceDao())
+        `when`(mockDb.studyMaterialDao()).thenReturn(com.sparkingpathshala.app.data.RepositoryTest.FakeStudyMaterialDao())
+        `when`(mockDb.quizDao()).thenReturn(com.sparkingpathshala.app.data.RepositoryTest.FakeQuizDao())
+        `when`(mockDb.questionDao()).thenReturn(com.sparkingpathshala.app.data.RepositoryTest.FakeQuestionDao())
+        `when`(mockDb.homeworkDao()).thenReturn(com.sparkingpathshala.app.data.RepositoryTest.FakeHomeworkDao())
+        `when`(mockDb.notificationDao()).thenReturn(com.sparkingpathshala.app.data.RepositoryTest.FakeNotificationDao())
+
+        val dashboardCalls = java.util.concurrent.atomic.AtomicInteger(0)
+        val libraryCalls = java.util.concurrent.atomic.AtomicInteger(0)
+        val notifCalls = java.util.concurrent.atomic.AtomicInteger(0)
+        val fakeApi = object : com.sparkingpathshala.app.data.RepositoryTest.FakeApiService() {
+            override suspend fun login(request: LoginRequest): AuthResponse =
+                AuthResponse("tok_load", UserInfo("stu_load", "Load Student", request.email, "Class 10", "student", "approved"))
+
+            override suspend fun getStudentDashboard(token: String, updatedAfter: String?, limit: Int?): DashboardResponse {
+                dashboardCalls.incrementAndGet()
+                kotlinx.coroutines.delay(15)
+                return DashboardResponse(emptyList(), emptyList(), emptyList())
+            }
+
+            override suspend fun getLibraryResources(token: String, category: String, page: Int?, limit: Int?): LibraryResourcesResponse {
+                libraryCalls.incrementAndGet()
+                kotlinx.coroutines.delay(5)
+                return LibraryResourcesResponse(emptyList())
+            }
+
+            override suspend fun getNotifications(token: String, page: Int?, limit: Int?, updatedAfter: String?): NotificationsListResponse {
+                val n = notifCalls.incrementAndGet()
+                if (n % 5 == 0) {
+                    throw retrofit2.HttpException(
+                        retrofit2.Response.error<NotificationsListResponse>(
+                            429,
+                            """{"error":"Too many requests"}""".toResponseBody(null)
+                        )
+                    )
+                }
+                return NotificationsListResponse(emptyList(), 0)
+            }
+        }
+
+        val repo = AppRepositoryImpl(mockDb, fakeApi, OkHttpClient())
+        assertTrue(repo.login("load@school.in", "pw").isSuccess)
+
+        coroutineScope {
+            val jobs = (1..100).map { idx ->
+                async(Dispatchers.IO) {
+                    when (idx % 4) {
+                        0 -> repo.syncFees()
+                        1 -> repo.syncStudyMaterials()
+                        2 -> repo.syncHomework()
+                        else -> repo.syncNotifications()
+                    }
+                }
+            }
+            jobs.awaitAll()
+        }
+
+        assertEquals("Dashboard 15s cooldown + mutex must collapse 25 concurrent syncs to 1 call", 1, dashboardCalls.get())
+        assertEquals("Study material 30s cooldown + mutex must collapse 25 concurrent syncs to 5 category calls", 5, libraryCalls.get())
+        assertNotNull("Active user session must remain intact even after HTTP 429 rate-limit responses", repo.getUser().first())
     }
 }

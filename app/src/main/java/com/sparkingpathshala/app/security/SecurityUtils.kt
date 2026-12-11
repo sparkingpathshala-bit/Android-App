@@ -213,7 +213,10 @@ object SecurityUtils {
             cipher.init(javax.crypto.Cipher.DECRYPT_MODE, resolveAesGcmKey(), spec)
             val decrypted = cipher.doFinal(cipherBytes)
             String(decrypted, Charsets.UTF_8)
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            try {
+                android.util.Log.w("SecurityUtils", "Token decrypt failed: ${t.javaClass.simpleName}")
+            } catch (_: Throwable) {}
             ""
         }
     }

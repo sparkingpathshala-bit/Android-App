@@ -29,8 +29,8 @@ android {
         applicationId = 'com.sparkingpathshala.app'
         minSdk = 26
         targetSdk = 37
-        versionCode = 33
-        versionName = "3.3"
+        versionCode = 34
+        versionName = "3.4"
 
         def playProjectNumber = System.getenv("PLAY_INTEGRITY_PROJECT_NUMBER") ?: localProps.getProperty("PLAY_INTEGRITY_PROJECT_NUMBER") ?: "0"
         buildConfigField "long", "PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER", "${playProjectNumber}L"
@@ -128,11 +128,16 @@ dependencies {
     implementation 'com.google.crypto.tink:tink-android:1.24.0'
 
     // SQLCipher Encrypted Room Persistence
-    implementation 'net.zetetic:sqlcipher-android:4.20.0'
+    implementation 'net.zetetic:sqlcipher-android:4.21.0'
     implementation 'androidx.sqlite:sqlite-ktx:2.7.1'
 
     // Google Play Integrity API
     implementation 'com.google.android.play:integrity:1.6.0'
+    constraints {
+        implementation('androidx.fragment:fragment:1.9.1') {
+            because 'play-services-basement transitively requests outdated fragment 1.1.0 flagged by Google Play Console'
+        }
+    }
 
     // ZXing Core for scannable UPI QR code generation
     implementation 'com.google.zxing:core:3.5.4'
@@ -140,7 +145,7 @@ dependencies {
     // Local Testing
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'androidx.room:room-testing:2.8.5'
-    testImplementation 'org.xerial:sqlite-jdbc:3.54.1.0'
+    testImplementation 'org.xerial:sqlite-jdbc:3.55.0.0'
     testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0'
     testImplementation 'org.mockito:mockito-core:5.25.0'
 

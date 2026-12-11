@@ -768,7 +768,13 @@ object QuestionBank {
         )
     )
 
-    fun getQuestions(className: String, subject: String, count: Int = 5, seenIds: Set<String> = emptySet()): List<QuestionEntity> {
+    fun getQuestions(
+        className: String,
+        subject: String,
+        count: Int = 5,
+        seenIds: Set<String> = emptySet(),
+        excludeIds: Set<String> = emptySet()
+    ): List<QuestionEntity> {
         val key = "${className}_${subject}"
         val list = questions[key]
             ?: questions.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }?.value
@@ -806,13 +812,10 @@ object QuestionBank {
             }
         }
         
-        val unseenList = list.filter { it.id !in seenIds }
-        val practiceList = if (unseenList.size >= count) {
-            unseenList.shuffled().take(count)
-        } else {
-            val seenList = list.filter { it.id in seenIds }.shuffled()
-            (unseenList.shuffled() + seenList).take(count)
-        }
+        val unseenList = list.filter { it.id !in seenIds && it.id !in excludeIds }.shuffled()
+        val seenNotExcludedList = list.filter { it.id in seenIds && it.id !in excludeIds }.shuffled()
+        val excludedList = list.filter { it.id in excludeIds }.shuffled()
+        val practiceList = (unseenList + seenNotExcludedList + excludedList).take(count)
         
         val safeList = if (practiceList.isNotEmpty()) {
             practiceList

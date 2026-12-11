@@ -25,7 +25,8 @@ class DashboardViewModel(
     private val repository: AppRepository,
     private val isAppInForeground: StateFlow<Boolean> = AppForegroundMonitor.isForeground,
     private val pollingIntervalMs: Long = NOTIFICATION_POLL_INTERVAL_MS,
-    private val clockMs: () -> Long = System::currentTimeMillis
+    private val clockMs: () -> Long = System::currentTimeMillis,
+    private val pollJitterMs: Long = 0L
 ) : ViewModel() {
 
     companion object {
@@ -93,7 +94,7 @@ class DashboardViewModel(
                                 emit(Unit)
                             }
                             while (currentCoroutineContext().isActive) {
-                                delay(pollingIntervalMs)
+                                delay(pollingIntervalMs + pollJitterMs.coerceAtLeast(0L))
                                 emit(Unit)
                             }
                         }
@@ -115,24 +116,28 @@ class DashboardViewModel(
             _syncState.value = SyncState.Success
             return
         }
+        if (_isRefreshing.value) return
         viewModelScope.launch {
             _syncState.value = SyncState.Syncing
             _isRefreshing.value = true
             var hasError = false
             kotlinx.coroutines.coroutineScope {
-                val jobs = listOf(
-                    launch { runCatching { repository.syncFees() }.onFailure { hasError = true } },
-                    launch { runCatching { repository.syncStudyMaterials() }.onFailure { hasError = true } },
-                    launch { runCatching { repository.syncQuizzes() }.onFailure { hasError = true } },
-                    launch { runCatching { repository.syncHomework() }.onFailure { hasError = true } },
-                    launch {
-                        runCatching { repository.syncNotifications() }
-                            .onSuccess { lastNotificationSyncMs = clockMs() }
-                            .onFailure { hasError = true }
-                    },
-                    launch { runCatching { repository.syncAttendance() }.onFailure { hasError = true } },
-                    launch { runCatching { repository.syncResults() }.onFailure { hasError = true } }
-                )
+                val jobs = buildList {
+                    if (!currentUser.isAdmin()) {
+                        // syncFees(), syncAttendance(), and syncResults() all share syncDashboard()
+                        add(launch { runCatching { repository.syncFees() }.onFailure { hasError = true } })
+                        add(launch { runCatching { repository.syncQuizzes() }.onFailure { hasError = true } })
+                    }
+                    add(launch { runCatching { repository.syncStudyMaterials() }.onFailure { hasError = true } })
+                    add(launch { runCatching { repository.syncHomework() }.onFailure { hasError = true } })
+                    add(
+                        launch {
+                            runCatching { repository.syncNotifications() }
+                                .onSuccess { lastNotificationSyncMs = clockMs() }
+                                .onFailure { hasError = true }
+                        }
+                    )
+                }
                 jobs.forEach { it.join() }
             }
             _isRefreshing.value = false
@@ -140,7 +145,11 @@ class DashboardViewModel(
         }
     }
 
-    fun getQuestionsForQuiz(context: android.content.Context, quizId: String): Flow<List<QuestionEntity>> {
+    fun getQuestionsForQuiz(
+        context: android.content.Context,
+        quizId: String,
+        excludeIds: Set<String> = emptySet()
+    ): Flow<List<QuestionEntity>> {
         val appContext = context.applicationContext ?: context
         if (quizId.startsWith("practice_")) {
             val parts = quizId.substringAfter("practice_").split("_")
@@ -149,10 +158,11 @@ class DashboardViewModel(
                 val subject = parts[1]
                 val count = if (parts.size >= 3) parts[2].toIntOrNull() ?: 5 else 5
                 return flow {
-                    val userId = user.value?.id ?: "guest"
+                    val userId = user.value?.id ?: repository.getUser().firstOrNull()?.id ?: "guest"
                     val prefs = appContext.getSharedPreferences("sparking_quiz_prefs", android.content.Context.MODE_PRIVATE)
                     val seenKey = "seen_questions_${com.sparkingpathshala.app.security.SecurityUtils.opaquePrefsKeySuffix(userId)}_${quizId}"
                     val seenSet = prefs.getStringSet(seenKey, emptySet()) ?: emptySet()
+                    val combinedSeen = seenSet + excludeIds
 
                     repository.deleteQuestionsByQuizId(quizId)
                     
@@ -186,11 +196,11 @@ class DashboardViewModel(
 
                     if (backendQuestions != null && backendQuestions.isNotEmpty()) {
                         val uniqueBackend = backendQuestions.distinctBy { it.questionText.trim().lowercase() }
-                        var filtered = uniqueBackend.filter { it.id !in seenSet }
+                        var filtered = uniqueBackend.filter { it.id !in combinedSeen }
                         
                         if (filtered.size < count) {
-                            val filler = QuestionBank.getQuestions(className, subject, count, seenSet)
-                                .filter { it.id !in filtered.map { q -> q.id } }
+                            val filler = QuestionBank.getQuestions(className, subject, count, seenSet, excludeIds)
+                                .filter { q -> filtered.none { it.id == q.id } }
                             filtered = (filtered + filler).take(count)
                         }
                         
@@ -201,13 +211,10 @@ class DashboardViewModel(
                         // Fallback 1: Check local cached database offline bank (Room DB)
                         val cachedBank = repository.getQuestions("offline_bank_${className}_${subject}").first()
                         val uniqueCached = cachedBank.distinctBy { it.questionText.trim().lowercase() }
-                        val unseen = uniqueCached.filter { it.id !in seenSet }
-                        val finalSelection = if (unseen.size >= count) {
-                            unseen.shuffled().take(count)
-                        } else {
-                            val seen = uniqueCached.filter { it.id in seenSet }.shuffled()
-                            (unseen.shuffled() + seen).take(count)
-                        }
+                        val unseen = uniqueCached.filter { it.id !in combinedSeen }.shuffled()
+                        val seenNotLast = uniqueCached.filter { it.id in seenSet && it.id !in excludeIds }.shuffled()
+                        val lastOnly = uniqueCached.filter { it.id in excludeIds }.shuffled()
+                        val finalSelection = (unseen + seenNotLast + lastOnly).take(count)
                         
                         if (finalSelection.isNotEmpty() && finalSelection.size >= count) {
                             val preparedBank = finalSelection.map { it.copy(quizId = quizId) }
@@ -215,11 +222,11 @@ class DashboardViewModel(
                             emit(preparedBank)
                         } else {
                             // Fallback 2: Verified CBSE QuestionBank (pure NCERT syllabus aligned)
-                            val localList = QuestionBank.getQuestions(className, subject, count, seenSet)
+                            val localList = QuestionBank.getQuestions(className, subject, count, seenSet, excludeIds)
                             val finalSelectionList = if (localList.isNotEmpty()) {
                                 localList.take(count)
                             } else {
-                                QuestionBank.getQuestions(className, subject, count, emptySet()).take(count)
+                                QuestionBank.getQuestions(className, subject, count, emptySet(), excludeIds).take(count)
                             }
                             val finalLocal = finalSelectionList.map { it.copy(quizId = quizId) }
                             repository.saveQuestions(finalLocal)
@@ -230,14 +237,24 @@ class DashboardViewModel(
             }
         }
         if (quizId == "practice_quiz") {
-            val list = listOf(
-                QuestionEntity("p1", "practice_quiz", "What is the focal length of a flat plane mirror?", "0", "Infinity", "10 cm", "-10 cm", 1, "A plane mirror has an infinite focal length because it doesn't converge or diverge rays."),
-                QuestionEntity("p2", "practice_quiz", "Which lens is used to correct myopia?", "Convex", "Concave", "Bifocal", "Cylindrical", 1, "Myopia (short-sightedness) requires a diverging concave lens to bring the image onto the retina."),
-                QuestionEntity("p3", "practice_quiz", "The speed of light in vacuum is approximately:", "3 x 10^5 m/s", "3 x 10^8 m/s", "3 x 10^6 m/s", "1.5 x 10^8 m/s", 1, "Light travels at approximately 300,000,000 meters per second (3 x 10^8 m/s) in a vacuum."),
-                QuestionEntity("p4", "practice_quiz", "Which color of light deviates the most when passing through a prism?", "Red", "Yellow", "Violet", "Green", 2, "Violet light has the shortest wavelength in the visible spectrum and deviates the most."),
-                QuestionEntity("p5", "practice_quiz", "SI unit of power of a lens is:", "Meter", "Dioptre", "Watt", "Decibel", 1, "The power of a lens is measured in Dioptres (D), which is the reciprocal of the focal length in meters.")
-            ).map { it.shuffledOptions() }
             return flow {
+                val userId = user.value?.id ?: repository.getUser().firstOrNull()?.id ?: "guest"
+                val prefs = appContext.getSharedPreferences("sparking_quiz_prefs", android.content.Context.MODE_PRIVATE)
+                val seenKey = "seen_questions_${com.sparkingpathshala.app.security.SecurityUtils.opaquePrefsKeySuffix(userId)}_${quizId}"
+                val seenSet = prefs.getStringSet(seenKey, emptySet()) ?: emptySet()
+                val bankQuestions = QuestionBank.getQuestions("Class 10", "Science", 5, seenSet, excludeIds)
+                    .map { it.copy(quizId = quizId) }
+                val list = if (bankQuestions.isNotEmpty()) {
+                    bankQuestions
+                } else {
+                    listOf(
+                        QuestionEntity("p1", "practice_quiz", "What is the focal length of a flat plane mirror?", "0", "Infinity", "10 cm", "-10 cm", 1, "A plane mirror has an infinite focal length because it doesn't converge or diverge rays."),
+                        QuestionEntity("p2", "practice_quiz", "Which lens is used to correct myopia?", "Convex", "Concave", "Bifocal", "Cylindrical", 1, "Myopia (short-sightedness) requires a diverging concave lens to bring the image onto the retina."),
+                        QuestionEntity("p3", "practice_quiz", "The speed of light in vacuum is approximately:", "3 x 10^5 m/s", "3 x 10^8 m/s", "3 x 10^6 m/s", "1.5 x 10^8 m/s", 1, "Light travels at approximately 300,000,000 meters per second (3 x 10^8 m/s) in a vacuum."),
+                        QuestionEntity("p4", "practice_quiz", "Which color of light deviates the most when passing through a prism?", "Red", "Yellow", "Violet", "Green", 2, "Violet light has the shortest wavelength in the visible spectrum and deviates the most."),
+                        QuestionEntity("p5", "practice_quiz", "SI unit of power of a lens is:", "Meter", "Dioptre", "Watt", "Decibel", 1, "The power of a lens is measured in Dioptres (D), which is the reciprocal of the focal length in meters.")
+                    ).map { it.shuffledOptions() }
+                }
                 repository.deleteQuestionsByQuizId(quizId)
                 repository.saveQuestions(list)
                 emit(list)

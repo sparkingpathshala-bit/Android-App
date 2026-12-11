@@ -538,7 +538,18 @@ class MainActivity : ComponentActivity() {
                                     viewModel = dashboardViewModel,
                                     paddingValues = PaddingValues(0.dp),
                                     onOpenDrawer = { navController.popBackStack() },
+                                    onBack = { navController.popBackStack() },
                                     onNavigateToUpload = { navController.navigate(Screen.AdminStudyMaterial.route) },
+                                    onNavigateToLogin = {
+                                        authViewModel.logout {
+                                            navController.navigate(Screen.Login.route) { popUpTo(0) { inclusive = true } }
+                                        }
+                                    },
+                                    onNavigateToSignup = {
+                                        authViewModel.logout {
+                                            navController.navigate(Screen.Signup.route) { popUpTo(0) { inclusive = true } }
+                                        }
+                                    },
                                     isPremiumOnly = true
                                 )
                             } else {

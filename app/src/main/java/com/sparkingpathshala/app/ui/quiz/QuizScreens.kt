@@ -620,8 +620,17 @@ fun QuizPlayScreen(
     com.sparkingpathshala.app.security.SensitiveAccessibilityGuard()
     val context = LocalContext.current
     var retryTrigger by rememberSaveable { mutableIntStateOf(0) }
-    val questionsFlow = remember(quizId, retryTrigger) { viewModel.getQuestionsForQuiz(context, quizId) }
-    val dbQuestions by questionsFlow.collectAsState(initial = emptyList())
+    var lastRoundIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val dbQuestions by produceState<List<QuestionEntity>>(
+        initialValue = emptyList(),
+        key1 = quizId,
+        key2 = retryTrigger
+    ) {
+        value = emptyList()
+        viewModel.getQuestionsForQuiz(context, quizId, excludeIds = lastRoundIds).collect {
+            value = it
+        }
+    }
     val quizzes by viewModel.quizzes.collectAsState()
     val currentQuiz = remember(quizzes, quizId) { quizzes.find { it.id == quizId } }
     
@@ -643,7 +652,17 @@ fun QuizPlayScreen(
 
     val loadOfflineFallback = {
         if (isPractice) {
-            val local = com.sparkingpathshala.app.data.local.QuestionBank.getQuestions(fallbackClass, fallbackSubject, fallbackCount)
+            val userId = currentUser?.id ?: "guest"
+            val prefs = context.getSharedPreferences("sparking_quiz_prefs", android.content.Context.MODE_PRIVATE)
+            val seenKey = "seen_questions_${com.sparkingpathshala.app.security.SecurityUtils.opaquePrefsKeySuffix(userId)}_${quizId}"
+            val seenSet = prefs.getStringSet(seenKey, emptySet()) ?: emptySet()
+            val local = com.sparkingpathshala.app.data.local.QuestionBank.getQuestions(
+                className = fallbackClass,
+                subject = fallbackSubject,
+                count = fallbackCount,
+                seenIds = seenSet,
+                excludeIds = lastRoundIds
+            )
             if (local.isNotEmpty()) {
                 activeQuestions = local
             }
@@ -683,6 +702,9 @@ fun QuizPlayScreen(
             val isAlreadyAttempted = !isPractice && currentQuiz?.attempted == true
             if (isAlreadyAttempted) {
                 activeQuestions = unique.take(count)
+            } else if (isPractice) {
+                // DashboardViewModel already selected unseen questions for this round; shuffle order only
+                activeQuestions = unique.shuffled().take(count)
             } else {
                 val userId = currentUser?.id ?: "guest"
                 val prefs = context.getSharedPreferences("sparking_quiz_prefs", android.content.Context.MODE_PRIVATE)
@@ -796,7 +818,7 @@ fun QuizPlayScreen(
                     val seenKey = "seen_questions_${com.sparkingpathshala.app.security.SecurityUtils.opaquePrefsKeySuffix(userId)}_${quizId}"
                     val seenSet = prefs.getStringSet(seenKey, emptySet())?.toMutableSet() ?: mutableSetOf()
                     seenSet.addAll(activeQuestions.map { it.id })
-                    prefs.edit { putStringSet(seenKey, seenSet) }
+                    prefs.edit(commit = true) { putStringSet(seenKey, seenSet) }
                 }.onFailure { err ->
                     val msg = com.sparkingpathshala.app.security.SecurityUtils.maskErrorMessage(
                         err,
@@ -968,6 +990,15 @@ fun QuizPlayScreen(
                 totalQuestions = finalTotalQuestions,
                 isPractice = quizId == "practice_quiz" || quizId.startsWith("practice_"),
                 onRetry = {
+                    val finishedIds = activeQuestions.map { it.id }.toSet()
+                    lastRoundIds = finishedIds
+                    val userId = currentUser?.id ?: "guest"
+                    val prefs = context.getSharedPreferences("sparking_quiz_prefs", android.content.Context.MODE_PRIVATE)
+                    val seenKey = "seen_questions_${com.sparkingpathshala.app.security.SecurityUtils.opaquePrefsKeySuffix(userId)}_${quizId}"
+                    val seenSet = prefs.getStringSet(seenKey, emptySet())?.toMutableSet() ?: mutableSetOf()
+                    seenSet.addAll(finishedIds)
+                    prefs.edit(commit = true) { putStringSet(seenKey, seenSet) }
+
                     currentQuestionIndex = 0
                     userAnswers.clear()
                     isSubmitting = false
@@ -988,6 +1019,8 @@ fun QuizPlayScreen(
         val safeIndex = currentQuestionIndex.coerceIn(0, (questions.size - 1).coerceAtLeast(0))
         val currentQuestion = questions[safeIndex]
         val selectedOption = userAnswers[currentQuestion.id]
+        val allQuestionsAnswered = questions.isNotEmpty() && userAnswers.size == questions.size
+        val canSubmit = !isSubmitting && allQuestionsAnswered
 
         Scaffold(
             topBar = {
@@ -1016,10 +1049,10 @@ fun QuizPlayScreen(
                     actions = {
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = BrandAccent,
+                            color = if (canSubmit) BrandAccent else BrandAccent.copy(alpha = 0.4f),
                             modifier = Modifier
                                 .padding(end = 12.dp)
-                                .clickable(enabled = !isSubmitting) {
+                                .clickable(enabled = canSubmit) {
                                     showSubmitConfirmation = true
                                 }
                         ) {
@@ -1027,11 +1060,26 @@ fun QuizPlayScreen(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                                Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = if (canSubmit) Color.Black else Color.Black.copy(alpha = 0.45f),
+                                    modifier = Modifier.size(16.dp)
+                                )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Submit", fontWeight = FontWeight.Black, fontSize = 12.sp, color = Color.Black)
+                                Text(
+                                    "Submit",
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 12.sp,
+                                    color = if (canSubmit) Color.Black else Color.Black.copy(alpha = 0.45f)
+                                )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("(${userAnswers.size}/${questions.size})", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color.Black.copy(alpha = 0.8f))
+                                Text(
+                                    "(${userAnswers.size}/${questions.size})",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    color = Color.Black.copy(alpha = if (canSubmit) 0.8f else 0.45f)
+                                )
                             }
                         }
                     },
@@ -1097,6 +1145,7 @@ fun QuizPlayScreen(
                     questions.forEachIndexed { idx, q ->
                         val isAnswered = userAnswers.containsKey(q.id)
                         val isCurrent = idx == currentQuestionIndex
+                        val canJumpTo = idx <= currentQuestionIndex || isAnswered || (idx == currentQuestionIndex + 1 && selectedOption != null)
                         Surface(
                             shape = CircleShape,
                             color = when {
@@ -1106,7 +1155,7 @@ fun QuizPlayScreen(
                             },
                             modifier = Modifier
                                 .size(34.dp)
-                                .clickable { currentQuestionIndex = idx }
+                                .clickable(enabled = canJumpTo) { currentQuestionIndex = idx }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
@@ -1250,36 +1299,65 @@ fun QuizPlayScreen(
                     if (!isLastQuestion) {
                         AppPrimaryButton(
                             onClick = { currentQuestionIndex++ },
+                            enabled = selectedOption != null,
                             containerColor = BrandRuby,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(50.dp)
                         ) {
-                            Text("Next Question", fontWeight = FontWeight.Bold, color = Color.White)
+                            Text(
+                                "Next Question",
+                                fontWeight = FontWeight.Bold,
+                                color = if (selectedOption != null) Color.White else Color.White.copy(alpha = 0.7f)
+                            )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Color.White)
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                tint = if (selectedOption != null) Color.White else Color.White.copy(alpha = 0.7f)
+                            )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
-
-                AppPrimaryButton(
-                    onClick = { showSubmitConfirmation = true },
-                    enabled = !isSubmitting,
-                    containerColor = BrandAccent,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                ) {
-                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.Black)
-                    Spacer(modifier = Modifier.width(8.dp))
+                if (!isLastQuestion && selectedOption == null) {
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = if (isLastQuestion) "Submit Quiz for Grading" else "Finish & Submit Quiz (${userAnswers.size}/${questions.size})",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Black,
-                        color = Color.Black
+                        text = "Please select an answer before moving to the next question.",
+                        fontSize = 12.sp,
+                        color = Color.Gray,
+                        textAlign = TextAlign.Center
                     )
+                }
+
+                if (isLastQuestion || allQuestionsAnswered) {
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    AppPrimaryButton(
+                        onClick = { showSubmitConfirmation = true },
+                        enabled = canSubmit,
+                        containerColor = BrandAccent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = if (canSubmit) Color.Black else Color.White.copy(alpha = 0.7f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (allQuestionsAnswered) {
+                                "Submit Quiz for Grading"
+                            } else {
+                                "Answer All Questions to Submit (${userAnswers.size}/${questions.size})"
+                            },
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Black,
+                            color = if (canSubmit) Color.Black else Color.White.copy(alpha = 0.7f)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(30.dp))
