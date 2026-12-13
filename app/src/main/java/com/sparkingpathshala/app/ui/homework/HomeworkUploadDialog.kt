@@ -249,8 +249,8 @@ fun HomeworkUploadDialog(
                             dueDate = "",
                             maxMarks = 100,
                             fileUri = attachedFileUri,
-                            fileName = attachedFileName ?: "assignment.txt",
-                            fileType = attachedFileType
+                            fileName = attachedFileName,
+                            fileType = if (attachedFileUri != null) attachedFileType else "TEXT"
                         ) { res ->
                             isUploading = false
                             if (res.isSuccess) {

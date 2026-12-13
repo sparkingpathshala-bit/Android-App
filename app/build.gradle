@@ -29,8 +29,8 @@ android {
         applicationId = 'com.sparkingpathshala.app'
         minSdk = 26
         targetSdk = 37
-        versionCode = 34
-        versionName = "3.4"
+        versionCode = 35
+        versionName = "3.5"
 
         def playProjectNumber = System.getenv("PLAY_INTEGRITY_PROJECT_NUMBER") ?: localProps.getProperty("PLAY_INTEGRITY_PROJECT_NUMBER") ?: "0"
         buildConfigField "long", "PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER", "${playProjectNumber}L"

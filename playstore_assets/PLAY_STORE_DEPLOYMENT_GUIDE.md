@@ -1,5 +1,5 @@
 # 🚀 Sparking Pathshala — Google Play Store Deployment Kit
-**Release Version:** `3.4` (Build `34`)  
+**Release Version:** `3.5` (Build `35`)  
 **Package Name:** `com.sparkingpathshala.app`  
 **Target SDK:** `37` (Android 17) | **Min SDK:** `26` (Android 8.0)  
 **Keystore:** Signed with official `sparkingpathshala.jks` (`v2SigningEnabled = true`, `v1SigningEnabled = false`)
@@ -118,15 +118,14 @@ Join Sparking Pathshala today and ignite your academic journey!
 2. Confirm **Store presence > Main store listing** matches Section 1 (icon `512×512`, feature graphic `1024×500`, 8 screenshots from [`playstore_assets/screenshots/`](file:///Users/sajjanmallik/Desktop/Android%20App/playstore_assets/screenshots/)).
 3. Confirm **Policy and programs > App content** declarations match Section 2 (including `https://sparkingpathshala.in/delete-account` and reviewer demo credentials).
 4. Go to **Release > Testing > Internal testing** (recommended smoke check) or **Release > Production** -> **Create new release**:
-   - Upload [`app-release.aab`](file:///Users/sajjanmallik/Desktop/Android%20App/playstore_assets/app-release.aab) (`versionCode = 34`, `versionName = "3.4"`).
+   - Upload [`app-release.aab`](file:///Users/sajjanmallik/Desktop/Android%20App/playstore_assets/app-release.aab) (`versionCode = 35`, `versionName = "3.5"`).
    - Upload [`mapping.txt`](file:///Users/sajjanmallik/Desktop/Android%20App/app/build/outputs/mapping/release/mapping.txt) so Play Console Vitals de-obfuscates crash traces.
-   - **Release name:** `3.4 (Build 34)`
+   - **Release name:** `3.5 (Build 35)`
    - **Release notes:**
      ```text
-     - Fixed quiz navigation/submission validation and Play Again question variety
-     - Fixed Premium Study Hub back navigation, Library Download button contrast, and filter UI
-     - Added sync cooldowns, jittered retries/polling, and resilient session handling under high traffic
-     - Fixed pre-SQLCipher plaintext database upgrade migration
-     - Upgraded SQLCipher (4.21.0), Gradle (9.9.4), and dependencies for Android 17 (API 37)
+     - Fixed homework PDF and attachment download/opening errors ("File format error, can't open the file")
+     - Added support for inline data URLs, raw Base64, HTTP/relative URLs, and JSON-wrapped homework attachments
+     - Added magic-byte file validation and automatic healing of corrupted offline homework caches
+     - Fixed homework preview dialog state after offline download and extension-aware MIME resolution
      ```
 5. Click **Next / Save** -> resolve any pre-launch warnings -> **Start rollout**.

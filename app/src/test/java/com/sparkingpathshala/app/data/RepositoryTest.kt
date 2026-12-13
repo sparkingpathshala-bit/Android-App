@@ -2585,8 +2585,8 @@ class RepositoryTest {
         assertTrue(result.isSuccess)
         val version = result.getOrNull()
         assertNotNull(version)
-        assertEquals(34, version?.latestVersionCode)
-        assertEquals("3.4", version?.latestVersionName)
+        assertEquals(35, version?.latestVersionCode)
+        assertEquals("3.5", version?.latestVersionName)
         assertEquals(7, version?.sessionLifetimeDays)
     }
 

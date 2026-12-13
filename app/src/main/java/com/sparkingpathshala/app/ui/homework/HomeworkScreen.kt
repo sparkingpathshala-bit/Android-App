@@ -505,7 +505,10 @@ fun HomeworkScreen(
                                         showGuestGateDialog = true
                                     } else {
                                         if (item.isDownloaded) {
-                                            openHomeworkFile(context, item.localPath, item.fileType)
+                                            val opened = openHomeworkFile(context, item.localPath, item.fileType)
+                                            if (!opened) {
+                                                viewModel.deleteDownloadedHomework(item.id)
+                                            }
                                         } else {
                                             viewModel.downloadHomework(context, item.id) { res ->
                                                 if (res.isSuccess) {
@@ -614,7 +617,8 @@ fun HomeworkScreen(
     }
 
     // Homework Preview & Details Dialog
-    viewingHomework?.let { hw ->
+    viewingHomework?.let { selectedHw ->
+        val hw = homeworkList.find { it.id == selectedHw.id } ?: selectedHw
         val rawFileType = hw.fileType.ifBlank { "PDF" }.trim()
         val fileIcon = when (rawFileType.uppercase()) {
             "PDF" -> Icons.Default.PictureAsPdf
@@ -727,7 +731,10 @@ fun HomeworkScreen(
                     if (hw.isDownloaded) {
                         Button(
                             onClick = {
-                                openHomeworkFile(context, hw.localPath, rawFileType)
+                                val opened = openHomeworkFile(context, hw.localPath, rawFileType)
+                                if (!opened) {
+                                    viewModel.deleteDownloadedHomework(hw.id)
+                                }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))
                         ) {
@@ -744,7 +751,6 @@ fun HomeworkScreen(
                                     viewModel.downloadHomework(context, hw.id) { res ->
                                         if (res.isSuccess) {
                                             Toast.makeText(context, "Downloaded successfully!", Toast.LENGTH_SHORT).show()
-                                            viewingHomework = hw.copy(isDownloaded = true)
                                         } else {
                                             Toast.makeText(context, res.exceptionOrNull()?.message ?: "Download failed", Toast.LENGTH_SHORT).show()
                                         }
@@ -972,24 +978,39 @@ fun HomeworkCard(
     }
 }
 
-fun openHomeworkFile(context: Context, localPath: String?, fileType: String?) {
+fun openHomeworkFile(context: Context, localPath: String?, fileType: String?): Boolean {
     if (localPath.isNullOrBlank()) {
         Toast.makeText(context, "File not downloaded yet. Please tap Download.", Toast.LENGTH_SHORT).show()
-        return
+        return false
     }
     val file = java.io.File(localPath)
-    if (!file.exists()) {
+    if (!file.exists() || file.length() <= 0L) {
         Toast.makeText(context, "Local file not found. Please re-download.", Toast.LENGTH_SHORT).show()
-        return
+        return false
     }
     val safeType = (fileType ?: "PDF").trim().uppercase()
-    val mimeType = when (safeType) {
-        "PDF" -> "application/pdf"
-        "IMAGE", "JPG", "PNG", "JPEG" -> "image/*"
-        "DOCX", "DOC" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        else -> "text/plain"
+    if (!com.sparkingpathshala.app.utils.FileUtils.isValidAttachmentFile(file, safeType)) {
+        Toast.makeText(context, "Downloaded file is corrupted or incomplete. Please tap Download again.", Toast.LENGTH_LONG).show()
+        return false
     }
-    try {
+    val mimeType = when (file.extension.lowercase()) {
+        "pdf" -> "application/pdf"
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "gif" -> "image/gif"
+        "webp" -> "image/webp"
+        "bmp" -> "image/bmp"
+        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "doc" -> "application/msword"
+        "txt" -> "text/plain"
+        else -> when (safeType) {
+            "PDF" -> "application/pdf"
+            "IMAGE", "JPG", "PNG", "JPEG" -> "image/*"
+            "DOCX", "DOC" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            else -> "text/plain"
+        }
+    }
+    return try {
         val uri = androidx.core.content.FileProvider.getUriForFile(
             context,
             "com.sparkingpathshala.app.fileprovider",
@@ -1003,7 +1024,9 @@ fun openHomeworkFile(context: Context, localPath: String?, fileType: String?) {
         val chooser = android.content.Intent.createChooser(intent, "Open Assignment with")
         chooser.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(chooser)
+        true
     } catch (e: Exception) {
         Toast.makeText(context, "Unable to open $safeType file: ${e.localizedMessage ?: "No viewer found"}", Toast.LENGTH_SHORT).show()
+        true
     }
 }

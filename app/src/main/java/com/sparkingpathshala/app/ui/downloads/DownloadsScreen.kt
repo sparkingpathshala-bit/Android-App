@@ -202,7 +202,10 @@ fun DownloadsScreen(
                             DownloadedHomeworkCard(
                                 item = item,
                                 onView = {
-                                    openLocalFile(context, item.localPath, item.fileType)
+                                    val opened = openLocalFile(context, item.localPath, item.fileType)
+                                    if (!opened) {
+                                        viewModel.deleteDownloadedHomework(item.id)
+                                    }
                                 },
                                 onDelete = {
                                     viewModel.deleteDownloadedHomework(item.id)
@@ -367,24 +370,39 @@ fun DownloadedHomeworkCard(
     }
 }
 
-fun openLocalFile(context: Context, localPath: String?, fileType: String) {
+fun openLocalFile(context: Context, localPath: String?, fileType: String): Boolean {
     if (localPath.isNullOrBlank()) {
         Toast.makeText(context, "File path is unavailable.", Toast.LENGTH_SHORT).show()
-        return
+        return false
     }
     val file = File(localPath)
-    if (!file.exists()) {
-        Toast.makeText(context, "Local file not found on device.", Toast.LENGTH_SHORT).show()
-        return
+    if (!file.exists() || file.length() <= 0L) {
+        Toast.makeText(context, "Local file not found on device. Please re-download.", Toast.LENGTH_SHORT).show()
+        return false
+    }
+    if (!com.sparkingpathshala.app.utils.FileUtils.isValidAttachmentFile(file, fileType)) {
+        Toast.makeText(context, "Downloaded file is corrupted or invalid. Please re-download from Homework.", Toast.LENGTH_LONG).show()
+        return false
     }
 
-    try {
+    return try {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val mimeType = when (fileType.uppercase()) {
-            "PDF" -> "application/pdf"
-            "IMAGE" -> "image/*"
-            "DOCX" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            else -> "*/*"
+        val mimeType = when (file.extension.lowercase()) {
+            "pdf" -> "application/pdf"
+            "png" -> "image/png"
+            "jpg", "jpeg" -> "image/jpeg"
+            "gif" -> "image/gif"
+            "webp" -> "image/webp"
+            "bmp" -> "image/bmp"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "doc" -> "application/msword"
+            "txt" -> "text/plain"
+            else -> when (fileType.uppercase()) {
+                "PDF" -> "application/pdf"
+                "IMAGE" -> "image/*"
+                "DOCX" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                else -> "*/*"
+            }
         }
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, mimeType)
@@ -394,7 +412,9 @@ fun openLocalFile(context: Context, localPath: String?, fileType: String) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(chooser)
+        true
     } catch (e: Exception) {
         Toast.makeText(context, "No app available to open this file: ${e.message}", Toast.LENGTH_LONG).show()
+        true
     }
 }

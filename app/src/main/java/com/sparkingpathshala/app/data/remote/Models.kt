@@ -328,7 +328,12 @@ data class RemoteHomeworkItem(
     @SerializedName("image_data") val imageData: String? = null,
     @SerializedName("assigned_date") val assignedDate: String? = null,
     @SerializedName("created_by") val createdBy: String? = null,
-    @SerializedName("created_at") val createdAt: String? = null
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("file_url") val fileUrl: String? = null,
+    @SerializedName("file_data") val fileData: String? = null,
+    @SerializedName("file_name") val fileName: String? = null,
+    @SerializedName("file_type") val fileType: String? = null,
+    @SerializedName("attachment_url") val attachmentUrl: String? = null
 )
 
 data class StudentHomeworkResponse(

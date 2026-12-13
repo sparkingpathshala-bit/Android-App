@@ -2119,6 +2119,22 @@ class AppRepositoryImpl(
             val sanitizedBatch = batch?.let { com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(it, 50) }
 
             val homeworkId = "hw_${System.currentTimeMillis()}_${(1000..9999).random()}"
+            val normalizedMime = when (fileType.uppercase()) {
+                "PDF", "APPLICATION/PDF" -> "application/pdf"
+                "IMAGE", "JPG", "PNG", "JPEG" -> "image/jpeg"
+                "DOCX", "DOC" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                else -> "text/plain"
+            }
+            val resolvedType = if (fileData.isNotEmpty()) {
+                FileUtils.inferHomeworkFileType(fileName, fileData, fileType)
+            } else {
+                "TEXT"
+            }
+            val resolvedDataUrl = if (fileData.isNotEmpty()) {
+                if (fileData.startsWith("data:", ignoreCase = true)) fileData else "data:$normalizedMime;base64,$fileData"
+            } else {
+                ""
+            }
             val entity = HomeworkEntity(
                 id = homeworkId,
                 title = sanitizedTitle,
@@ -2127,8 +2143,8 @@ class AppRepositoryImpl(
                 classLevel = sanitizedClass,
                 topic = sanitizedTopic,
                 batch = sanitizedBatch,
-                fileUrl = if (fileData.isNotEmpty()) "data:${fileType.lowercase()};base64,$fileData" else "",
-                fileType = fileType.uppercase(),
+                fileUrl = resolvedDataUrl,
+                fileType = resolvedType,
                 createdAt = System.currentTimeMillis(),
                 dueDate = dueDate,
                 maxMarks = maxMarks,
@@ -2211,6 +2227,31 @@ class AppRepositoryImpl(
             }
 
             val homeworkId = "hw_${System.currentTimeMillis()}_${(1000..9999).random()}"
+            val resolvedLocalType = if (fileUri != null) {
+                FileUtils.inferHomeworkFileType(fileName, null, fileType)
+            } else {
+                "TEXT"
+            }
+            val stagedLocalFile = if (fileUri != null && context.filesDir != null) {
+                runCatching {
+                    val safeUid = SecurityUtils.sanitizeFileName(uid)
+                    val safeHwId = SecurityUtils.sanitizeFileName(homeworkId)
+                    val dir = File(context.filesDir, "users/$safeUid/homework").apply { mkdirs() }
+                    val ext = when (resolvedLocalType) {
+                        "PDF" -> "pdf"
+                        "IMAGE" -> if (fileName?.endsWith(".png", true) == true) "png" else "jpg"
+                        "DOCX" -> "docx"
+                        else -> "txt"
+                    }
+                    val dest = File(dir, "hw_${safeHwId}.$ext")
+                    context.contentResolver.openInputStream(fileUri)?.use { input ->
+                        dest.outputStream().use { out -> input.copyTo(out) }
+                    }
+                    dest.takeIf { it.exists() && it.length() > 0L }
+                }.getOrNull()
+            } else {
+                null
+            }
             val entity = HomeworkEntity(
                 id = homeworkId,
                 title = sanitizedTitle,
@@ -2219,8 +2260,10 @@ class AppRepositoryImpl(
                 classLevel = sanitizedClass,
                 topic = sanitizedTopic,
                 batch = sanitizedBatch,
-                fileUrl = fileName ?: "",
-                fileType = fileType.uppercase(),
+                fileUrl = stagedLocalFile?.let { "file://${it.absolutePath}" } ?: "",
+                fileType = resolvedLocalType,
+                localPath = stagedLocalFile?.absolutePath ?: "",
+                isDownloaded = stagedLocalFile != null,
                 createdAt = System.currentTimeMillis(),
                 dueDate = dueDate,
                 maxMarks = maxMarks,
@@ -2327,43 +2370,157 @@ class AppRepositoryImpl(
     }
 
     override suspend fun downloadHomework(context: Context, homeworkId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        var tempFile: File? = null
         try {
             val uid = activeUserIdOrNull() ?: return@withContext Result.failure(Exception("Not authenticated"))
-            val hw = homeworkDao.getHomeworkById(uid, homeworkId) ?: return@withContext Result.failure(Exception("Homework not found"))
-            val safeUid = SecurityUtils.sanitizeFileName(uid)
-            val dir = File(context.filesDir, "users/$safeUid/homework")
-            if (!dir.exists()) dir.mkdirs()
-            val ext = when (hw.fileType.uppercase()) {
-                "PDF" -> "pdf"
-                "IMAGE", "JPG", "PNG", "JPEG" -> "jpg"
-                "DOCX", "DOC" -> "docx"
-                else -> "txt"
+            var hw = homeworkDao.getHomeworkById(uid, homeworkId)
+                ?: return@withContext Result.failure(Exception("Homework not found"))
+
+            // Heal legacy cached rows whose fileUrl was stored as a bare filename or empty string
+            if (!hw.fileType.equals("TEXT", ignoreCase = true) && !isDirectHomeworkSource(hw.fileUrl)) {
+                if (getAuthToken().isNotEmpty()) {
+                    lastHomeworkSyncIso = null
+                    runCatching { syncHomework() }
+                    hw = homeworkDao.getHomeworkById(uid, homeworkId) ?: hw
+                }
             }
-            val targetFile = File(dir, "hw_${hw.id}.$ext")
-            if (hw.fileUrl.startsWith("data:")) {
-                FileUtils.streamBase64DataUrlToFile(hw.fileUrl, targetFile)
-            } else if (hw.fileUrl.startsWith("http://") || hw.fileUrl.startsWith("https://")) {
-                val req = okhttp3.Request.Builder().url(hw.fileUrl).build()
-                okHttpClient.newCall(req).execute().use { res ->
-                    if (res.isSuccessful) {
-                        res.body.source().use { src ->
-                            targetFile.sink().buffer().use { sink ->
-                                sink.writeAll(src)
-                            }
-                        }
-                    } else {
-                        targetFile.writeText("Assignment: ${hw.title}\nSubject: ${hw.subject}\nClass: ${hw.classLevel}\nTopic: ${hw.topic ?: "N/A"}\n\nInstructions / Content:\n${hw.description}")
+
+            val safeUid = SecurityUtils.sanitizeFileName(uid)
+            val safeHwId = SecurityUtils.sanitizeFileName(hw.id)
+            val dir = File(context.filesDir, "users/$safeUid/homework").apply { mkdirs() }
+            val stagingFile = File(dir, "hw_${safeHwId}.download.tmp")
+            tempFile = stagingFile
+            if (stagingFile.exists()) stagingFile.delete()
+
+            val sourceUrl = hw.fileUrl.trim()
+            when {
+                sourceUrl.startsWith("data:", ignoreCase = true) -> {
+                    FileUtils.streamBase64DataUrlToFile(sourceUrl, stagingFile)
+                }
+                FileUtils.looksLikeBase64Payload(sourceUrl) -> {
+                    FileUtils.decodeRawBase64ToFile(sourceUrl, stagingFile)
+                }
+                sourceUrl.startsWith("file://", ignoreCase = true) -> {
+                    val cached = File(sourceUrl.removePrefix("file://"))
+                    if (!cached.exists() || cached.length() <= 0L) {
+                        return@withContext Result.failure(Exception("Cached attachment is missing. Please refresh and try again."))
+                    }
+                    cached.inputStream().use { input ->
+                        stagingFile.outputStream().use { out -> input.copyTo(out) }
                     }
                 }
-            } else {
-                val textContent = if (hw.fileUrl.isNotBlank()) hw.fileUrl else "Assignment: ${hw.title}\nSubject: ${hw.subject}\nClass: ${hw.classLevel}\nTopic: ${hw.topic ?: "N/A"}\n\nInstructions / Content:\n${hw.description}"
-                targetFile.writeText(textContent)
+                isHttpOrRelativeUrl(sourceUrl) -> {
+                    val resolvedUrl = resolveApiUrl(sourceUrl)
+                    val reqBuilder = okhttp3.Request.Builder().url(resolvedUrl)
+                    val host = runCatching { java.net.URI(resolvedUrl).host }.getOrNull()
+                    val token = getAuthToken()
+                    if (token.isNotEmpty() && host.equals("api.sparkingpathshala.in", ignoreCase = true)) {
+                        reqBuilder.header("Authorization", token)
+                    }
+                    okHttpClient.newCall(reqBuilder.build()).execute().use { res ->
+                        if (!res.isSuccessful) {
+                            return@withContext Result.failure(
+                                Exception("Failed to download homework attachment (HTTP ${res.code}).")
+                            )
+                        }
+                        val contentType = res.body.contentType()?.toString() ?: res.header("Content-Type")
+                        if (contentType?.contains("text/html", ignoreCase = true) == true) {
+                            return@withContext Result.failure(
+                                Exception("Invalid attachment format received from server.")
+                            )
+                        }
+                        FileUtils.writeStreamOrJsonBase64ToFile(res.body, contentType, stagingFile)
+                    }
+                }
+                hw.fileType.equals("TEXT", ignoreCase = true) -> {
+                    stagingFile.writeText(
+                        "Assignment: ${hw.title}\nSubject: ${hw.subject}\nClass: ${hw.classLevel}\nTopic: ${hw.topic ?: "N/A"}\n\nInstructions / Content:\n${hw.description}"
+                    )
+                }
+                else -> {
+                    return@withContext Result.failure(
+                        Exception("Attachment is unavailable for download. Please refresh and try again.")
+                    )
+                }
             }
-            homeworkDao.updateHomework(hw.copy(localPath = targetFile.absolutePath, isDownloaded = true))
+
+            if (!stagingFile.exists() || stagingFile.length() <= 0L) {
+                stagingFile.delete()
+                return@withContext Result.failure(Exception("Downloaded file is empty."))
+            }
+
+            val sniffed = FileUtils.sniffAttachmentFile(stagingFile, hw.fileType, sourceUrl)
+            if (sniffed == null || sniffed.isInvalidPayload) {
+                stagingFile.delete()
+                return@withContext Result.failure(Exception("Downloaded attachment is corrupted or invalid."))
+            }
+
+            val (finalFileType, finalExt) = when {
+                sniffed.magicMatched -> sniffed.fileType to sniffed.extension
+                hw.fileType.equals("TEXT", ignoreCase = true) -> "TEXT" to "txt"
+                else -> {
+                    stagingFile.delete()
+                    return@withContext Result.failure(
+                        Exception("File format error: downloaded attachment is not a valid ${hw.fileType} file.")
+                    )
+                }
+            }
+
+            val targetFile = File(dir, "hw_${safeHwId}.$finalExt")
+            // Remove any stale files for this homework ID with a different extension
+            dir.listFiles()?.forEach { existing ->
+                if (existing.name.startsWith("hw_${safeHwId}.") && existing.absolutePath != stagingFile.absolutePath) {
+                    existing.delete()
+                }
+            }
+            if (!stagingFile.renameTo(targetFile)) {
+                stagingFile.inputStream().use { input ->
+                    targetFile.outputStream().use { out -> input.copyTo(out) }
+                }
+                stagingFile.delete()
+            }
+
+            homeworkDao.updateHomework(
+                hw.copy(
+                    localPath = targetFile.absolutePath,
+                    fileType = finalFileType,
+                    isDownloaded = true
+                )
+            )
             Result.success(Unit)
         } catch (e: Exception) {
+            tempFile?.delete()
             Result.failure(Exception(maskErrorMessage(e, "Failed to download homework")))
         }
+    }
+
+    private fun isHttpOrRelativeUrl(value: String): Boolean {
+        if (value.startsWith("http://", ignoreCase = true) || value.startsWith("https://", ignoreCase = true)) {
+            return true
+        }
+        if (FileUtils.looksLikeBase64Payload(value)) return false
+        return value.startsWith("/") ||
+            value.startsWith("api/", ignoreCase = true) ||
+            value.startsWith("uploads/", ignoreCase = true) ||
+            value.startsWith("files/", ignoreCase = true) ||
+            value.startsWith("homework/", ignoreCase = true)
+    }
+
+    private fun isDirectHomeworkSource(value: String): Boolean {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) return false
+        return trimmed.startsWith("data:", ignoreCase = true) ||
+            trimmed.startsWith("file://", ignoreCase = true) ||
+            isHttpOrRelativeUrl(trimmed) ||
+            FileUtils.looksLikeBase64Payload(trimmed)
+    }
+
+    private fun resolveApiUrl(pathOrUrl: String): String {
+        val trimmed = pathOrUrl.trim()
+        if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
+            return trimmed
+        }
+        return "https://api.sparkingpathshala.in/" + trimmed.trimStart('/')
     }
 
     override suspend fun purgeExpiredHomework(): Int = withContext(Dispatchers.IO) {
@@ -2501,6 +2658,71 @@ class AppRepositoryImpl(
                     val subjectStr = item.subject?.ifBlank { null } ?: "General"
                     val classStr = item.classLevel?.ifBlank { null } ?: "All"
                     val titleStr = item.topic?.ifBlank { null } ?: item.subject?.ifBlank { null }?.let { "$it Homework" } ?: "General Homework"
+
+                    val attachmentName = item.imageName?.trim()?.ifBlank { null }
+                        ?: item.fileName?.trim()?.ifBlank { null }
+                    val rawPayload = listOf(item.imageData, item.fileData, item.fileUrl, item.attachmentUrl)
+                        .firstNotNullOfOrNull { it?.trim()?.ifBlank { null } }
+
+                    var resolvedFileType = FileUtils.inferHomeworkFileType(attachmentName, rawPayload, item.fileType)
+                    var resolvedFileUrl = when {
+                        rawPayload == null -> ""
+                        rawPayload.startsWith("data:", ignoreCase = true) -> "data:" + rawPayload.substring(5)
+                        rawPayload.startsWith("http://", ignoreCase = true) || rawPayload.startsWith("https://", ignoreCase = true) -> rawPayload
+                        FileUtils.looksLikeBase64Payload(rawPayload) -> {
+                            val compact = rawPayload.filterNot { it.isWhitespace() }
+                            val mime = when (resolvedFileType) {
+                                "PDF" -> "application/pdf"
+                                "IMAGE" -> when {
+                                    compact.startsWith("iVBORw0") || attachmentName?.endsWith(".png", true) == true -> "image/png"
+                                    compact.startsWith("R0lGOD") || attachmentName?.endsWith(".gif", true) == true -> "image/gif"
+                                    compact.startsWith("UklGR") || attachmentName?.endsWith(".webp", true) == true -> "image/webp"
+                                    else -> "image/jpeg"
+                                }
+                                "DOCX" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                else -> "application/octet-stream"
+                            }
+                            "data:$mime;base64,$compact"
+                        }
+                        isHttpOrRelativeUrl(rawPayload) -> resolveApiUrl(rawPayload)
+                        else -> ""
+                    }
+
+                    // Spill oversized inline Base64 payloads (> 256 KB) to disk so Room CursorWindow never overflows
+                    val filesDir = appContext?.filesDir
+                    if (resolvedFileUrl.startsWith("data:") && resolvedFileUrl.length > 262_144 && filesDir != null) {
+                        val safeUid = SecurityUtils.sanitizeFileName(uid)
+                        val safeHwId = SecurityUtils.sanitizeFileName(idStr)
+                        val cacheDir = File(filesDir, "users/$safeUid/homework_cache").apply { mkdirs() }
+                        val cacheFile = File(cacheDir, "hw_${safeHwId}.payload")
+                        runCatching {
+                            FileUtils.streamBase64DataUrlToFile(resolvedFileUrl, cacheFile)
+                            if (cacheFile.exists() && cacheFile.length() > 0L) {
+                                val sniffed = FileUtils.sniffAttachmentFile(cacheFile, resolvedFileType, attachmentName)
+                                if (sniffed != null && sniffed.magicMatched && !sniffed.isInvalidPayload) {
+                                    resolvedFileType = sniffed.fileType
+                                }
+                                resolvedFileUrl = "file://${cacheFile.absolutePath}"
+                            }
+                        }
+                    }
+
+                    val existing = homeworkDao.getHomeworkById(uid, idStr)
+                    val existingLocalFile = existing?.localPath?.takeIf { it.isNotBlank() }?.let { File(it) }
+                    val canKeepExistingDownload = existing != null &&
+                        existing.isDownloaded &&
+                        existingLocalFile != null &&
+                        FileUtils.isValidAttachmentFile(existingLocalFile, resolvedFileType) &&
+                        (resolvedFileUrl.isBlank() || existing.fileUrl == resolvedFileUrl || resolvedFileUrl.startsWith("file://"))
+
+                    if (existing != null && existing.isDownloaded && existingLocalFile != null && !canKeepExistingDownload) {
+                        runCatching { if (existingLocalFile.exists()) existingLocalFile.delete() }
+                    }
+
+                    val parsedCreatedAt = parseNotificationTimestampMillis(item.createdAt)
+                        ?: existing?.createdAt
+                        ?: System.currentTimeMillis()
+
                     HomeworkEntity(
                         id = idStr,
                         title = titleStr,
@@ -2508,10 +2730,14 @@ class AppRepositoryImpl(
                         subject = subjectStr,
                         classLevel = classStr,
                         topic = item.topic,
-                        fileUrl = item.imageName ?: "",
-                        fileType = if (item.imageName?.endsWith(".pdf", ignoreCase = true) == true) "PDF" else "IMAGE",
+                        batch = existing?.batch,
+                        fileUrl = resolvedFileUrl,
+                        fileType = resolvedFileType,
+                        localPath = if (canKeepExistingDownload) existing.localPath else "",
+                        isDownloaded = canKeepExistingDownload,
+                        createdAt = parsedCreatedAt,
                         dueDate = item.assignedDate ?: "",
-                        createdAt = System.currentTimeMillis(),
+                        maxMarks = existing?.maxMarks ?: 100,
                         userId = uid
                     )
                 }
