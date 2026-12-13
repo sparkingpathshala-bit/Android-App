@@ -59,11 +59,11 @@ object BitmapMemoryCache {
     }
 
     /**
-     * Generates a compact 16-character MD5 hash for cache keys (especially for long Base64 strings).
+     * Generates a compact 16-character SHA-256 hash prefix for cache keys (especially long Base64 strings).
      */
     private fun hashKey(rawKey: String): String {
         return try {
-            val digest = MessageDigest.getInstance("MD5")
+            val digest = MessageDigest.getInstance("SHA-256")
             val hashBytes = digest.digest(rawKey.toByteArray(Charsets.UTF_8))
             hashBytes.joinToString("") { "%02x".format(it) }.take(16)
         } catch (e: Exception) {

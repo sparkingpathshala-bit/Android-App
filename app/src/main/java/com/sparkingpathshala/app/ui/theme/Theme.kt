@@ -24,46 +24,135 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 
-// Sparking Pathshala design palette
+// Sparking Pathshala unified Material 3 brand palette
 val SurfaceCanvasLight = Color(0xFFF8FAFC)
 val SurfaceCardLight = Color(0xFFFFFFFF)
 val SurfaceSubtleLight = Color(0xFFF1F5F9)
 val BorderSubtleLight = Color(0xFFE2E8F0)
-val BorderFocusLight = Color(0xFF2563EB)
+val BorderFocusLight = Color(0xFFA91D3A)
 
-val BrandPrimary = Color(0xFF2563EB)
-val BrandPrimaryDark = Color(0xFF1E3A8A)
-val BrandPrimaryContainer = Color(0xFFEFF6FF)
+val BrandPrimary = Color(0xFFA91D3A)
+val BrandPrimaryDarkMode = Color(0xFFE11D48)
+val BrandPrimaryDark = Color(0xFF3B0F1D)
+val BrandPrimaryContainer = Color(0xFFFFF1F2)
 
-val StatusSuccess = Color(0xFF10B981)
+val StatusSuccess = Color(0xFF059669)
+val StatusSuccessDark = Color(0xFF34D399)
 val StatusSuccessBg = Color(0xFFECFDF5)
-val BrandAccent = Color(0xFFF59E0B)
+val StatusWarning = Color(0xFFB45309)
+val StatusWarningDark = Color(0xFFFBBF24)
+val BrandAccent = Color(0xFFD97706)
+val BrandAccentDarkMode = Color(0xFFF59E0B)
 val BrandAccentBg = Color(0xFFFEF3C7)
-val StatusError = Color(0xFFEF4444)
+val StatusError = Color(0xFFDC2626)
+val StatusErrorDark = Color(0xFFF87171)
 val StatusErrorBg = Color(0xFFFEF2F2)
 val AccentIndigo = Color(0xFF6366F1)
 val AccentIndigoBg = Color(0xFFEEF2FF)
 
 // Dark surface palette
-val SurfaceCanvasDark = Color(0xFF090D16)
-val SurfaceSubtleDark = Color(0xFF0F172A)
-val SurfaceCardDark = Color(0xFF111827)
+val SurfaceCanvasDark = Color(0xFF0B1120)
+val SurfaceSubtleDark = Color(0xFF1A2438)
+val SurfaceCardDark = Color(0xFF131C2E)
+val BorderSubtleDark = Color(0xFF233047)
 
 // Screen background gradients
 val BackgroundGradientLight = Brush.verticalGradient(
     colors = listOf(SurfaceCanvasLight, BrandPrimaryContainer)
 )
 val BackgroundGradientDark = Brush.verticalGradient(
-    colors = listOf(SurfaceCanvasDark, SurfaceSubtleDark)
+    colors = listOf(SurfaceCanvasDark, SurfaceCardDark)
 )
 
-// Institutional header branding
+// Institutional header branding (Home hero & Drawer header only)
 val BrandCrimson = Color(0xFF881337)
-val BrandRuby = Color(0xFF9F1239)
+val BrandRuby = Color(0xFFA91D3A)
 
 val BrandGradient = Brush.horizontalGradient(
     colors = listOf(BrandCrimson, BrandRuby, Color(0xFFBE123C))
 )
+
+enum class SemanticTone {
+    PRIMARY, SUCCESS, WARNING, ERROR, INFO
+}
+
+data class SemanticSurfaceColors(
+    val container: Color,
+    val border: Color,
+    val content: Color
+)
+
+@Composable
+fun semanticSurfaceColors(tone: SemanticTone): SemanticSurfaceColors {
+    val isDark = LocalThemeIsDark.current
+    return when (tone) {
+        SemanticTone.PRIMARY -> if (isDark) {
+            SemanticSurfaceColors(
+                container = BrandPrimaryDarkMode.copy(alpha = 0.14f),
+                border = BrandPrimaryDarkMode.copy(alpha = 0.30f),
+                content = Color(0xFFFDA4AF)
+            )
+        } else {
+            SemanticSurfaceColors(
+                container = BrandPrimaryContainer,
+                border = BrandPrimary.copy(alpha = 0.25f),
+                content = BrandPrimary
+            )
+        }
+        SemanticTone.SUCCESS -> if (isDark) {
+            SemanticSurfaceColors(
+                container = Color(0xFF10B981).copy(alpha = 0.14f),
+                border = Color(0xFF10B981).copy(alpha = 0.30f),
+                content = StatusSuccessDark
+            )
+        } else {
+            SemanticSurfaceColors(
+                container = StatusSuccessBg,
+                border = StatusSuccess.copy(alpha = 0.30f),
+                content = StatusSuccess
+            )
+        }
+        SemanticTone.WARNING -> if (isDark) {
+            SemanticSurfaceColors(
+                container = Color(0xFFF59E0B).copy(alpha = 0.14f),
+                border = Color(0xFFF59E0B).copy(alpha = 0.30f),
+                content = StatusWarningDark
+            )
+        } else {
+            SemanticSurfaceColors(
+                container = BrandAccentBg,
+                border = BrandAccent.copy(alpha = 0.45f),
+                content = StatusWarning
+            )
+        }
+        SemanticTone.ERROR -> if (isDark) {
+            SemanticSurfaceColors(
+                container = Color(0xFFEF4444).copy(alpha = 0.14f),
+                border = Color(0xFFEF4444).copy(alpha = 0.30f),
+                content = StatusErrorDark
+            )
+        } else {
+            SemanticSurfaceColors(
+                container = StatusErrorBg,
+                border = StatusError.copy(alpha = 0.35f),
+                content = StatusError
+            )
+        }
+        SemanticTone.INFO -> if (isDark) {
+            SemanticSurfaceColors(
+                container = AccentIndigo.copy(alpha = 0.16f),
+                border = AccentIndigo.copy(alpha = 0.32f),
+                content = Color(0xFFA5B4FC)
+            )
+        } else {
+            SemanticSurfaceColors(
+                container = AccentIndigoBg,
+                border = AccentIndigo.copy(alpha = 0.30f),
+                content = AccentIndigo
+            )
+        }
+    }
+}
 
 enum class ThemeMode(val storageValue: String, val label: String) {
     SYSTEM("system", "System"),
@@ -89,46 +178,46 @@ private val LightColorScheme = lightColorScheme(
     primary = BrandPrimary,
     onPrimary = Color.White,
     primaryContainer = BrandPrimaryContainer,
-    onPrimaryContainer = Color(0xFF1E40AF),
+    onPrimaryContainer = BrandPrimary,
     secondary = BrandAccent,
     onSecondary = Color.White,
     secondaryContainer = BrandAccentBg,
-    onSecondaryContainer = Color(0xFF92400E),
+    onSecondaryContainer = StatusWarning,
     tertiary = StatusSuccess,
     onTertiary = Color.White,
     background = SurfaceCanvasLight,
-    onBackground = SurfaceSubtleDark,
+    onBackground = Color(0xFF0F172A),
     surface = SurfaceCardLight,
-    onSurface = SurfaceSubtleDark,
+    onSurface = Color(0xFF0F172A),
     surfaceVariant = SurfaceSubtleLight,
     onSurfaceVariant = Color(0xFF475569),
     outline = BorderSubtleLight,
-    outlineVariant = Color(0xFFCBD5E1),
+    outlineVariant = BorderSubtleLight,
     error = StatusError,
     onError = Color.White
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFF3B82F6),
-    onPrimary = SurfaceSubtleDark,
+    primary = BrandPrimaryDarkMode,
+    onPrimary = Color.White,
     primaryContainer = BrandPrimaryDark,
-    onPrimaryContainer = Color(0xFFDBEAFE),
-    secondary = Color(0xFFFBBF24),
+    onPrimaryContainer = Color(0xFFFFE4E6),
+    secondary = BrandAccentDarkMode,
     onSecondary = Color(0xFF451A03),
-    secondaryContainer = Color(0xFF78350F),
+    secondaryContainer = Color(0xFF451A03),
     onSecondaryContainer = BrandAccentBg,
-    tertiary = Color(0xFF34D399),
+    tertiary = StatusSuccessDark,
     onTertiary = Color(0xFF022C22),
     background = SurfaceCanvasDark,
-    onBackground = SurfaceCanvasLight,
+    onBackground = Color(0xFFF8FAFC),
     surface = SurfaceCardDark,
-    onSurface = SurfaceSubtleLight,
-    surfaceVariant = Color(0xFF1F2937),
+    onSurface = Color(0xFFF8FAFC),
+    surfaceVariant = SurfaceSubtleDark,
     onSurfaceVariant = Color(0xFF94A3B8),
-    outline = Color(0xFF374151),
-    outlineVariant = Color(0xFF1F2937),
-    error = Color(0xFFF87171),
-    onError = Color(0xFF450A0A)
+    outline = BorderSubtleDark,
+    outlineVariant = BorderSubtleDark,
+    error = StatusErrorDark,
+    onError = Color.White
 )
 
 val LocalThemeIsDark = compositionLocalOf { false }
@@ -252,6 +341,7 @@ val Shapes = Shapes(
 @Composable
 fun SparkingPathshalaTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    useLightStatusBarIcons: Boolean = darkTheme,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
@@ -260,7 +350,7 @@ fun SparkingPathshalaTheme(
         SideEffect {
             val activity = view.context as? Activity ?: return@SideEffect
             val insetsController = WindowCompat.getInsetsController(activity.window, view)
-            insetsController.isAppearanceLightStatusBars = !darkTheme
+            insetsController.isAppearanceLightStatusBars = !useLightStatusBarIcons
             insetsController.isAppearanceLightNavigationBars = !darkTheme
         }
     }

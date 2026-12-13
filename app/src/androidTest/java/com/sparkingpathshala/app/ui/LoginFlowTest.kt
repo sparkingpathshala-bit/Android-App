@@ -43,7 +43,8 @@ class LoginFlowTest {
         composeTestRule.onNodeWithText("Sparking Pathshala").assertExists()
         composeTestRule.onNodeWithText("Email or Mobile Number").assertExists()
         composeTestRule.onNodeWithText("Password").assertExists()
-        composeTestRule.onNodeWithText("Log In").assertExists()
-        composeTestRule.onNodeWithText("Sign Up").assertExists()
+        composeTestRule.onNodeWithText("LOG IN", ignoreCase = true).assertExists()
+        composeTestRule.onNodeWithText("SIGN UP", ignoreCase = true).assertExists()
+        composeTestRule.onNodeWithText("Explore App as Guest").assertExists()
     }
 }

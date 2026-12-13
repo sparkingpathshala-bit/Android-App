@@ -33,6 +33,7 @@ open class FakeAppRepository : AppRepository {
         UserEntity(guestId, "Guest Student", "guest@sparkingpathshala.in", "SP-GUEST", "All", "mock_token", "guest")
     )
     override suspend fun logout() {}
+    override suspend fun forgotPassword(email: String): Result<String> = Result.success("Password reset link sent.")
     override suspend fun deleteAccount(): Result<Unit> = Result.success(Unit)
     override suspend fun updatePassword(current: String, new: String): Result<Unit> = Result.success(Unit)
 

@@ -52,7 +52,8 @@ data class AttendanceEntity(
         Index(value = ["userId"]),
         Index(value = ["dueDate"]),
         Index(value = ["status"]),
-        Index(value = ["isPaid"])
+        Index(value = ["isPaid"]),
+        Index(value = ["userId", "dueDate"])
     ]
 )
 data class FeeEntity(
@@ -79,7 +80,8 @@ data class FeeEntity(
         Index(value = ["userId"]),
         Index(value = ["date"]),
         Index(value = ["subject"]),
-        Index(value = ["examType"])
+        Index(value = ["examType"]),
+        Index(value = ["userId", "date"])
     ]
 )
 data class ResultEntity(
@@ -100,7 +102,9 @@ data class ResultEntity(
         Index(value = ["classLevel"]),
         Index(value = ["subject"]),
         Index(value = ["category"]),
-        Index(value = ["isDownloaded"])
+        Index(value = ["isDownloaded"]),
+        Index(value = ["userId", "classLevel", "title"]),
+        Index(value = ["userId", "isDownloaded"])
     ]
 )
 data class StudyMaterialEntity(
@@ -179,7 +183,9 @@ fun QuestionEntity.shuffledOptions(): QuestionEntity {
         Index(value = ["classLevel"]),
         Index(value = ["createdAt"]),
         Index(value = ["subject"]),
-        Index(value = ["dueDate"])
+        Index(value = ["dueDate"]),
+        Index(value = ["userId", "classLevel", "createdAt"]),
+        Index(value = ["userId", "isDownloaded"])
     ]
 )
 data class HomeworkEntity(

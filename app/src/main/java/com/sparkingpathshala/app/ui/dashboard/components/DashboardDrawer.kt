@@ -1,24 +1,28 @@
 package com.sparkingpathshala.app.ui.dashboard.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sparkingpathshala.app.data.local.*
 import com.sparkingpathshala.app.ui.navigation.BottomBarScreen
+import com.sparkingpathshala.app.ui.theme.AppPrimaryButton
 import com.sparkingpathshala.app.ui.theme.BrandAccent
 import com.sparkingpathshala.app.ui.theme.BrandGradient
-import androidx.compose.ui.platform.LocalUriHandler
 
 @Composable
 fun DashboardDrawerContent(
@@ -41,13 +45,18 @@ fun DashboardDrawerContent(
     onNavigateToDownloads: () -> Unit,
     onNavigateToPremiumMaterial: () -> Unit,
     onNavigateToOnDemand: () -> Unit,
-    onShowLogout: () -> Unit
+    onShowLogout: () -> Unit,
+    guestSelectedClass: String = "Class 10",
+    onGuestSelectedClassChange: (String) -> Unit = {},
+    onNavigateToLogin: () -> Unit = {},
+    onNavigateToSignup: () -> Unit = {}
 ) {
     ModalDrawerSheet(
         modifier = Modifier
             .width(310.dp)
             .fillMaxHeight(),
-        drawerContainerColor = MaterialTheme.colorScheme.surface
+        drawerContainerColor = MaterialTheme.colorScheme.surface,
+        windowInsets = WindowInsets(0, 0, 0, 0)
     ) {
         // Header
         Box(
@@ -82,9 +91,60 @@ fun DashboardDrawerContent(
                             color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f),
                             fontSize = 12.sp
                         )
+                    } else if (user.isGuest()) {
+                        var showClassPicker by remember { mutableStateOf(false) }
+                        val guestClasses = remember { (1..12).map { "Class $it" } + listOf("JEE/NEET Prep", "Government Exams") }
+                        Box {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color.White.copy(alpha = 0.16f),
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .clickable { showClassPicker = true }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "Preview: $guestSelectedClass",
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowDropDown,
+                                        contentDescription = "Change preview class",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = showClassPicker,
+                                onDismissRequest = { showClassPicker = false }
+                            ) {
+                                guestClasses.forEach { cls ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = cls,
+                                                fontWeight = if (cls == guestSelectedClass) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (cls == guestSelectedClass) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
+                                        onClick = {
+                                            onGuestSelectedClassChange(cls)
+                                            showClassPicker = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     } else {
                         Text(
-                            text = if (user.isGuest()) "Class: All Classes" else "Class: ${user?.classLevel ?: "Class 10"}",
+                            text = "Class: ${user?.classLevel ?: "Class 10"}",
                             color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f),
                             fontSize = 12.sp
                         )
@@ -122,20 +182,6 @@ fun DashboardDrawerContent(
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
         ) {
-            DrawerSectionHeader("NAVIGATION")
-
-            NavigationDrawerItem(
-                label = { Text("Home / Dashboard", fontWeight = FontWeight.Medium) },
-                selected = currentTab == BottomBarScreen.HOME,
-                onClick = {
-                    onTabSelected(BottomBarScreen.HOME)
-                    onClose()
-                },
-                icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                colors = drawerItemColors,
-                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-            )
-
             if (user.isAdmin()) {
                 DrawerSectionHeader("ADMINISTRATION")
 
@@ -252,19 +298,6 @@ fun DashboardDrawerContent(
                 DrawerSectionHeader("ACADEMIC HUB")
 
                 NavigationDrawerItem(
-                    label = { Text("Homework & Tasks", fontWeight = FontWeight.Medium) },
-                    selected = currentTab == BottomBarScreen.HOMEWORK,
-                    onClick = {
-                        onTabSelected(BottomBarScreen.HOMEWORK)
-                        onClose()
-                        onNavigateToHomework()
-                    },
-                    icon = { Icon(Icons.AutoMirrored.Filled.Assignment, contentDescription = null) },
-                    colors = drawerItemColors,
-                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-                )
-
-                NavigationDrawerItem(
                     label = { Text("Attendance Status", fontWeight = FontWeight.Medium) },
                     selected = false,
                     onClick = {
@@ -316,18 +349,6 @@ fun DashboardDrawerContent(
             )
 
             NavigationDrawerItem(
-                label = { Text("Study Material", fontWeight = FontWeight.Medium) },
-                selected = currentTab == BottomBarScreen.MATERIAL,
-                onClick = {
-                    onTabSelected(BottomBarScreen.MATERIAL)
-                    onClose()
-                },
-                icon = { Icon(Icons.Default.Book, contentDescription = null) },
-                colors = drawerItemColors,
-                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-            )
-
-            NavigationDrawerItem(
                 label = { Text("Offline Downloads", fontWeight = FontWeight.Medium) },
                 selected = false,
                 onClick = {
@@ -365,19 +386,7 @@ fun DashboardDrawerContent(
                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
             )
 
-            DrawerSectionHeader("ACCOUNT & SETTINGS")
-
-            NavigationDrawerItem(
-                label = { Text("My Profile", fontWeight = FontWeight.Medium) },
-                selected = currentTab == BottomBarScreen.PROFILE,
-                onClick = {
-                    onTabSelected(BottomBarScreen.PROFILE)
-                    onClose()
-                },
-                icon = { Icon(Icons.Default.Person, contentDescription = null) },
-                colors = drawerItemColors,
-                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-            )
+            DrawerSectionHeader("LEGAL & ACCOUNT")
 
             NavigationDrawerItem(
                 label = { Text("Privacy Policy", fontWeight = FontWeight.Medium) },
@@ -400,19 +409,48 @@ fun DashboardDrawerContent(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            NavigationDrawerItem(
-                label = { Text("Logout", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error) },
-                selected = false,
-                onClick = {
-                    onClose()
-                    onShowLogout()
-                },
-                icon = { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                colors = drawerItemColors,
-                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-            )
+            if (user.isGuest()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AppPrimaryButton(
+                        onClick = {
+                            onClose()
+                            onNavigateToLogin()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Sign In", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onClose()
+                            onNavigateToSignup()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Create Account", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            } else {
+                NavigationDrawerItem(
+                    label = { Text("Logout", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error) },
+                    selected = false,
+                    onClick = {
+                        onClose()
+                        onShowLogout()
+                    },
+                    icon = { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                    colors = drawerItemColors,
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                )
+            }
 
             Spacer(modifier = Modifier.height(32.dp))
         }

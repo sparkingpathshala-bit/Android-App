@@ -422,13 +422,28 @@ interface ApiService {
         @Header("Authorization") token: String
     ): FallbackBankStatsResponse
 
+    @POST("api/auth/forgot-password")
+    suspend fun forgotPassword(
+        @Body request: ForgotPasswordRequest
+    ): SimpleMessageResponse
+
+    @POST("api/auth/logout")
+    suspend fun logout(
+        @Header("Authorization") token: String
+    ): SimpleMessageResponse
+
+    @POST("api/auth/refresh")
+    suspend fun refreshToken(
+        @Body request: RefreshTokenRequest
+    ): AuthResponse
+
     @GET("api/app-version")
     suspend fun getAppVersion(): AppVersionResponse
 }
 
 data class AppVersionResponse(
-    @SerializedName("latestVersionCode") val latestVersionCode: Int = 35,
-    @SerializedName("latestVersionName") val latestVersionName: String = "3.5",
+    @SerializedName("latestVersionCode") val latestVersionCode: Int = 36,
+    @SerializedName("latestVersionName") val latestVersionName: String = "3.6",
     @SerializedName("minSupportedVersionCode") val minSupportedVersionCode: Int = 20,
     @SerializedName("forceUpdate") val forceUpdate: Boolean = false,
     @SerializedName("sessionLifetimeDays") val sessionLifetimeDays: Int = 7,

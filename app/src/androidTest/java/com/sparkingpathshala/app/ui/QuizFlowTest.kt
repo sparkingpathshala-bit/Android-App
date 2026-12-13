@@ -23,12 +23,7 @@ class QuizFlowTest {
         override fun getQuestions(quizId: String): Flow<List<QuestionEntity>> {
             return flowOf(
                 listOf(
-                    QuestionEntity("q1", quizId, "Question number one?", "A1", "B1", "C1", "D1", 0, "Exp 1"),
-                    QuestionEntity("q2", quizId, "Question number two?", "A2", "B2", "C2", "D2", 1, "Exp 2"),
-                    QuestionEntity("q3", quizId, "Question number three?", "A3", "B3", "C3", "D3", 2, "Exp 3"),
-                    QuestionEntity("q4", quizId, "Question number four?", "A4", "B4", "C4", "D4", 3, "Exp 4"),
-                    QuestionEntity("q5", quizId, "Question number five?", "A5", "B5", "C5", "D5", 0, "Exp 5"),
-                    QuestionEntity("q6", quizId, "Question number six?", "A6", "B6", "C6", "D6", 1, "Exp 6")
+                    QuestionEntity("q1", quizId, "Question number one?", "A1", "B1", "C1", "D1", 0, "Exp 1")
                 )
             )
         }
@@ -43,14 +38,16 @@ class QuizFlowTest {
             SparkingPathshalaTheme {
                 QuizPlayScreen(
                     viewModel = viewModel,
-                    quizId = "practice_Class 10_Physics_5",
+                    quizId = "slot_quiz_1",
                     onBack = {}
                 )
             }
         }
 
-        // Verify that UI elements are correctly rendered and mock questions show up on device screen
-        composeTestRule.onNodeWithText("Question number", substring = true).assertExists()
-        composeTestRule.onNodeWithText("Submit Answer", substring = true).assertExists()
+        // Verify question display, answer selection, and Submit button enablement
+        composeTestRule.onNodeWithText("Question number one?", substring = true).assertExists()
+        composeTestRule.onNodeWithText("Answer All Questions to Submit (0/1)").assertExists()
+        composeTestRule.onNodeWithText("A1", substring = true).performClick()
+        composeTestRule.onNodeWithText("Submit Quiz for Grading").assertExists()
     }
 }

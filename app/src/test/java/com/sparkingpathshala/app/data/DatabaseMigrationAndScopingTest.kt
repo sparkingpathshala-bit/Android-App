@@ -201,6 +201,24 @@ class DatabaseMigrationAndScopingTest {
     }
 
     @Test
+    fun migration14To15_addsCompositeIndexesAndMatchesSchema15() {
+        val schemaDir = resolveSchemaDir()
+        val schema12 = JsonParser.parseString(File(schemaDir, "12.json").readText()).asJsonObject
+        val schema15 = JsonParser.parseString(File(schemaDir, "15.json").readText()).asJsonObject
+
+        DriverManager.getConnection("jdbc:sqlite::memory:").use { conn ->
+            val stmt = conn.createStatement()
+            seedV12SchemaAndSampleData(stmt, schema12)
+            val sqliteDb = jdbcSupportSqliteDb(conn)
+            AppDatabase.MIGRATION_12_13.migrate(sqliteDb)
+            AppDatabase.MIGRATION_13_14.migrate(sqliteDb)
+            AppDatabase.MIGRATION_14_15.migrate(sqliteDb)
+
+            assertSchemaMatches(stmt, schema15)
+        }
+    }
+
+    @Test
     fun userScoping_isolatesDownloadsAndAcademicRecordsBetweenSiblingsOnSharedDevice() = runBlocking {
         val tempFilesDir = Files.createTempDirectory("shared_device_files").toFile()
         try {

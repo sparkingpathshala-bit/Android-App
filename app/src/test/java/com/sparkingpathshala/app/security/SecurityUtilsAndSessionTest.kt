@@ -362,4 +362,15 @@ class SecurityUtilsAndSessionTest {
             try { serverThread.join(1000) } catch (_: Exception) {}
         }
     }
+
+    @Test
+    fun escapeCsvCell_neutralizesFormulasAndEscapesQuotes() {
+        assertEquals("\"\"", SecurityUtils.escapeCsvCell(null))
+        assertEquals("\"Tuition Fee\"", SecurityUtils.escapeCsvCell("Tuition Fee"))
+        assertEquals("\"'=CMD('calc')\"", SecurityUtils.escapeCsvCell("=CMD('calc')"))
+        assertEquals("\"'+1+2\"", SecurityUtils.escapeCsvCell("+1+2"))
+        assertEquals("\"'-100\"", SecurityUtils.escapeCsvCell("-100"))
+        assertEquals("\"'@SUM(A1)\"", SecurityUtils.escapeCsvCell("@SUM(A1)"))
+        assertEquals("\"April, \"\"Paid\"\"\"", SecurityUtils.escapeCsvCell("April, \"Paid\""))
+    }
 }

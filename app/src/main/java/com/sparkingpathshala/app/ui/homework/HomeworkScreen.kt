@@ -9,6 +9,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,12 +34,19 @@ import com.sparkingpathshala.app.data.local.HomeworkEntity
 import com.sparkingpathshala.app.data.local.isAdmin
 import com.sparkingpathshala.app.data.local.isGuest
 import com.sparkingpathshala.app.security.SecurityUtils
+import com.sparkingpathshala.app.ui.common.AppFilterChip
+import com.sparkingpathshala.app.ui.common.AppSearchField
+import com.sparkingpathshala.app.ui.common.AppStatusBadge
+import com.sparkingpathshala.app.ui.common.AppTopBar
+import com.sparkingpathshala.app.ui.common.EmptyStateView
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
 import com.sparkingpathshala.app.ui.theme.AppOutlinedButton
 import com.sparkingpathshala.app.ui.theme.AppPrimaryButton
 import com.sparkingpathshala.app.ui.theme.BrandAccent
 import com.sparkingpathshala.app.ui.theme.BrandPrimary
-import com.sparkingpathshala.app.ui.common.EmptyStateView
+import com.sparkingpathshala.app.ui.theme.SemanticTone
+import com.sparkingpathshala.app.ui.theme.semanticSurfaceColors
+import com.sparkingpathshala.app.utils.DateUtils
 
 enum class HomeworkSortOption(val title: String) {
     LATEST("Latest First"),
@@ -49,6 +60,7 @@ enum class HomeworkSortOption(val title: String) {
 fun HomeworkScreen(
     viewModel: DashboardViewModel,
     paddingValues: PaddingValues = PaddingValues(),
+    onOpenDrawer: (() -> Unit)? = null,
     onNavigateBack: () -> Unit = {},
     onNavigateToLogin: () -> Unit = {},
     onNavigateToSignup: () -> Unit = {},
@@ -84,7 +96,6 @@ fun HomeworkScreen(
     var sortOption by remember { mutableStateOf(HomeworkSortOption.LATEST) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showGuestGateDialog by remember { mutableStateOf(false) }
-    var showPurgeNotice by remember { mutableStateOf(true) }
     var displayedLimit by remember { mutableIntStateOf(10) }
 
     LaunchedEffect(searchQuery, selectedSubject, selectedClass, sortOption, filterDownloadedOnly) {
@@ -136,22 +147,11 @@ fun HomeworkScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Homework & Assignments", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text(
-                            text = if (isAdmin) "Manage all classes" else if (isGuest) "Viewing all classes (Guest Mode)" else "Curriculum tasks for $userClass",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            AppTopBar(
+                title = "Homework & Assignments",
+                subtitle = if (isAdmin) "Manage all classes" else if (isGuest) "Viewing all classes (Guest Mode)" else "Curriculum tasks · $userClass",
+                isDrawerMenu = onOpenDrawer != null,
+                onNavigationClick = { onOpenDrawer?.invoke() ?: onNavigateBack() },
                 actions = {
                     IconButton(
                         onClick = { viewModel.syncHomework() },
@@ -161,7 +161,7 @@ fun HomeworkScreen(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
-                                color = BrandPrimary
+                                color = MaterialTheme.colorScheme.primary
                             )
                         } else {
                             Icon(Icons.Default.Refresh, contentDescription = "Refresh Homework")
@@ -169,7 +169,7 @@ fun HomeworkScreen(
                     }
                     if (isAdmin) {
                         IconButton(onClick = { showUploadDialog = true }) {
-                            Icon(Icons.Default.AddCircle, contentDescription = "Add Homework", tint = BrandPrimary)
+                            Icon(Icons.Default.AddCircle, contentDescription = "Add Homework", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                     Box {
@@ -182,25 +182,21 @@ fun HomeworkScreen(
                         ) {
                             HomeworkSortOption.values().forEach { option ->
                                 DropdownMenuItem(
-                                    text = { Text(option.title) },
+                                    text = { Text(option.title, color = MaterialTheme.colorScheme.onSurface) },
                                     onClick = {
                                         sortOption = option
                                         showSortMenu = false
                                     },
                                     leadingIcon = {
                                         if (sortOption == option) {
-                                            Icon(Icons.Default.Check, contentDescription = null, tint = BrandPrimary)
+                                            Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                         }
                                     }
                                 )
                             }
                         }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
+                }
             )
         },
         floatingActionButton = {
@@ -237,42 +233,6 @@ fun HomeworkScreen(
             }
 
             // Storage Auto-purge Badge with Close Option
-            if (showPurgeNotice) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFFE8F5E9)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.Storage, contentDescription = null, tint = Color(0xFF2E7D32), modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Homework older than 30 days auto purged",
-                            fontSize = 12.sp,
-                            color = Color(0xFF2E7D32),
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(
-                            onClick = { showPurgeNotice = false },
-                            modifier = Modifier.size(24.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = Color(0xFF2E7D32),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
             // If user is Guest, show locked gate with Signup, Login, and Dismiss
             if (isGuest) {
                 Box(
@@ -308,7 +268,7 @@ fun HomeworkScreen(
                             Text(
                                 text = "Guest users cannot view or download homework and assignments.\n\nPlease Sign Up for an enrolled student profile or Log In to access your assignments.",
                                 fontSize = 13.sp,
-                                color = Color.Gray,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 lineHeight = 18.sp
                             )
@@ -330,7 +290,7 @@ fun HomeworkScreen(
                                 onClick = onNavigateBack,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Dismiss", color = Color.Gray)
+                                Text("Dismiss", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -343,43 +303,23 @@ fun HomeworkScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(classOptions, key = { "cls_$it" }) { cls ->
-                            FilterChip(
+                            AppFilterChip(
                                 selected = selectedClass == cls,
                                 onClick = { selectedClass = cls },
-                                label = { Text(cls, fontSize = 12.sp) }
+                                label = cls
                             )
                         }
                     }
                 }
 
                 // Search Bar
-                OutlinedTextField(
+                AppSearchField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search homework by title, topic, or description...", fontSize = 13.sp) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color.Gray) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear")
-                            }
-                        }
-                    },
+                    placeholder = "Search homework...",
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        focusedPlaceholderColor = Color.Gray,
-                        unfocusedPlaceholderColor = Color.Gray,
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = Color.LightGray.copy(alpha = 0.5f)
-                    ),
-                    singleLine = true
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
                 )
 
                 // Filter Row: Downloaded Toggle + Subject Filter Chips
@@ -388,33 +328,19 @@ fun HomeworkScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     item(key = "toggle_downloaded") {
-                        FilterChip(
+                        AppFilterChip(
                             selected = filterDownloadedOnly,
                             onClick = { filterDownloadedOnly = !filterDownloadedOnly },
-                            label = { Text("Downloaded Homework", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = if (filterDownloadedOnly) Icons.Default.CheckCircle else Icons.Default.CloudDownload,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = if (filterDownloadedOnly) Color.White else BrandPrimary
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFF2E7D32),
-                                selectedLabelColor = Color.White,
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                            border = null
+                            label = "Downloaded",
+                            leadingIcon = if (filterDownloadedOnly) Icons.Default.CheckCircle else Icons.Default.CloudDownload
                         )
                     }
                     if (subjects.size > 1) {
                         items(subjects, key = { "subject_$it" }) { subj ->
-                            FilterChip(
+                            AppFilterChip(
                                 selected = selectedSubject == subj,
                                 onClick = { selectedSubject = subj },
-                                label = { Text(subj, fontSize = 12.sp) }
+                                label = subj
                             )
                         }
                     }
@@ -459,7 +385,7 @@ fun HomeworkScreen(
                                     Text(
                                         text = "Create or attach tasks for any class level",
                                         fontSize = 12.sp,
-                                        color = Color.Gray
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -489,57 +415,117 @@ fun HomeworkScreen(
                     val uniquePaginatedList = remember(paginatedList) {
                         paginatedList.distinctBy { it.id }
                     }
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(uniquePaginatedList, key = { "hw_${it.id}" }) { item ->
-                            HomeworkCard(
-                                item = item,
-                                isAdmin = isAdmin,
-                                onView = { viewingHomework = item },
-                                onEdit = { editingHomework = item },
-                                onDownload = {
-                                    if (isGuest) {
-                                        showGuestGateDialog = true
-                                    } else {
-                                        if (item.isDownloaded) {
-                                            val opened = openHomeworkFile(context, item.localPath, item.fileType)
-                                            if (!opened) {
-                                                viewModel.deleteDownloadedHomework(item.id)
-                                            }
-                                        } else {
-                                            viewModel.downloadHomework(context, item.id) { res ->
-                                                if (res.isSuccess) {
-                                                    Toast.makeText(context, "Homework downloaded successfully!", Toast.LENGTH_SHORT).show()
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val useTwoColumns = maxWidth >= 600.dp
+                        if (useTwoColumns) {
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(2),
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(uniquePaginatedList, key = { "hw_${it.id}" }) { item ->
+                                    HomeworkCard(
+                                        item = item,
+                                        isAdmin = isAdmin,
+                                        onView = { viewingHomework = item },
+                                        onEdit = { editingHomework = item },
+                                        onDownload = {
+                                            if (isGuest) {
+                                                showGuestGateDialog = true
+                                            } else {
+                                                if (item.isDownloaded) {
+                                                    val opened = openHomeworkFile(context, item.localPath, item.fileType)
+                                                    if (!opened) {
+                                                        viewModel.deleteDownloadedHomework(item.id)
+                                                    }
                                                 } else {
-                                                    Toast.makeText(context, res.exceptionOrNull()?.message ?: "Download failed", Toast.LENGTH_SHORT).show()
+                                                    viewModel.downloadHomework(context, item.id) { res ->
+                                                        if (res.isSuccess) {
+                                                            Toast.makeText(context, "Homework downloaded successfully!", Toast.LENGTH_SHORT).show()
+                                                        } else {
+                                                            Toast.makeText(context, res.exceptionOrNull()?.message ?: "Download failed", Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onDelete = {
+                                            viewModel.deleteHomework(item.id) { res ->
+                                                if (res.isSuccess) {
+                                                    Toast.makeText(context, "Homework deleted", Toast.LENGTH_SHORT).show()
                                                 }
                                             }
                                         }
-                                    }
-                                },
-                                onDelete = {
-                                    viewModel.deleteHomework(item.id) { res ->
-                                        if (res.isSuccess) {
-                                            Toast.makeText(context, "Homework deleted", Toast.LENGTH_SHORT).show()
+                                    )
+                                }
+                                if (hasMore) {
+                                    item(span = { GridItemSpan(2) }) {
+                                        AppPrimaryButton(
+                                            onClick = { displayedLimit += 10 },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 8.dp)
+                                        ) {
+                                            Text("Load More (${filteredList.size - displayedLimit} remaining)")
                                         }
                                     }
                                 }
-                            )
-                        }
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(uniquePaginatedList, key = { "hw_${it.id}" }) { item ->
+                                    HomeworkCard(
+                                        item = item,
+                                        isAdmin = isAdmin,
+                                        onView = { viewingHomework = item },
+                                        onEdit = { editingHomework = item },
+                                        onDownload = {
+                                            if (isGuest) {
+                                                showGuestGateDialog = true
+                                            } else {
+                                                if (item.isDownloaded) {
+                                                    val opened = openHomeworkFile(context, item.localPath, item.fileType)
+                                                    if (!opened) {
+                                                        viewModel.deleteDownloadedHomework(item.id)
+                                                    }
+                                                } else {
+                                                    viewModel.downloadHomework(context, item.id) { res ->
+                                                        if (res.isSuccess) {
+                                                            Toast.makeText(context, "Homework downloaded successfully!", Toast.LENGTH_SHORT).show()
+                                                        } else {
+                                                            Toast.makeText(context, res.exceptionOrNull()?.message ?: "Download failed", Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onDelete = {
+                                            viewModel.deleteHomework(item.id) { res ->
+                                                if (res.isSuccess) {
+                                                    Toast.makeText(context, "Homework deleted", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
 
-                        if (hasMore) {
-                            item {
-                                Button(
-                                    onClick = { displayedLimit += 10 },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 8.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)
-                                ) {
-                                    Text("Load More (${filteredList.size - displayedLimit} remaining)")
+                                if (hasMore) {
+                                    item {
+                                        AppPrimaryButton(
+                                            onClick = { displayedLimit += 10 },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 8.dp)
+                                        ) {
+                                            Text("Load More (${filteredList.size - displayedLimit} remaining)")
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -664,19 +650,11 @@ fun HomeworkScreen(
                             )
                         }
                         if (hw.isDownloaded) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = Color(0xFFE8F5E9)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF2E7D32), modifier = Modifier.size(12.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Downloaded Offline", fontSize = 11.sp, color = Color(0xFF2E7D32), fontWeight = FontWeight.Bold)
-                                }
-                            }
+                            AppStatusBadge(
+                                text = "Downloaded Offline",
+                                tone = SemanticTone.SUCCESS,
+                                leadingIcon = Icons.Default.CheckCircle
+                            )
                         }
                     }
 
@@ -699,10 +677,11 @@ fun HomeworkScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             if (rawDue.isNotBlank()) {
-                                Text("Due Date: $rawDue", fontSize = 12.sp, color = Color(0xFFD32F2F), fontWeight = FontWeight.SemiBold)
+                                val dangerColors = semanticSurfaceColors(SemanticTone.ERROR)
+                                Text(DateUtils.formatDueDateLabel(rawDue), fontSize = 12.sp, color = dangerColors.content, fontWeight = FontWeight.SemiBold)
                             }
                             if (hw.maxMarks > 0) {
-                                Text("Max Marks: ${hw.maxMarks}", fontSize = 12.sp, color = Color.Gray, fontWeight = FontWeight.Medium)
+                                Text("Max Marks: ${hw.maxMarks}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
                             }
                         }
                     }
@@ -820,12 +799,12 @@ fun HomeworkCard(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.AccessTime, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(13.dp))
+                    Icon(Icons.Default.AccessTime, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = SecurityUtils.formatIndianShortDate(item.createdAt),
                         fontSize = 11.sp,
-                        color = Color.Gray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -858,7 +837,7 @@ fun HomeworkCard(
                         Text(
                             text = "• Batch: ${item.batch}",
                             fontSize = 11.sp,
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -885,10 +864,11 @@ fun HomeworkCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     if (rawDue.isNotBlank()) {
+                        val dangerColors = semanticSurfaceColors(SemanticTone.ERROR)
                         Text(
-                            text = "Due: $rawDue",
+                            text = DateUtils.formatDueDateLabel(rawDue),
                             fontSize = 12.sp,
-                            color = Color(0xFFD32F2F),
+                            color = dangerColors.content,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -896,7 +876,7 @@ fun HomeworkCard(
                         Text(
                             text = "Max Marks: ${item.maxMarks}",
                             fontSize = 12.sp,
-                            color = Color.Gray,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.Medium
                         )
                     }

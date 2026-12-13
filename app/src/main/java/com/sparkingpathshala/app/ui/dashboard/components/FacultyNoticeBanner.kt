@@ -13,7 +13,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.sparkingpathshala.app.ui.theme.BrandPrimary
+import com.sparkingpathshala.app.ui.theme.SemanticTone
+import com.sparkingpathshala.app.ui.theme.semanticSurfaceColors
 
 @Composable
 fun FacultyNoticeBanner(
@@ -25,13 +26,14 @@ fun FacultyNoticeBanner(
     onEdit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = semanticSurfaceColors(SemanticTone.WARNING)
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 4.dp),
         shape = RoundedCornerShape(12.dp),
-        color = Color(0xFFFEF3C7),
-        border = BorderStroke(1.dp, Color(0xFFFDE047))
+        color = colors.container,
+        border = BorderStroke(1.dp, colors.border)
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -49,7 +51,7 @@ fun FacultyNoticeBanner(
                         text = title,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
-                        color = Color(0xFF92400E)
+                        color = colors.content
                     )
                     if (isAdmin) {
                         IconButton(
@@ -59,7 +61,7 @@ fun FacultyNoticeBanner(
                             Icon(
                                 imageVector = Icons.Default.Edit,
                                 contentDescription = "Edit Notice",
-                                tint = Color(0xFF92400E),
+                                tint = colors.content,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -68,7 +70,7 @@ fun FacultyNoticeBanner(
                 Text(
                     text = body,
                     fontSize = 11.sp,
-                    color = Color(0xFF78350F),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
                     lineHeight = 15.sp,
                     modifier = Modifier.padding(top = 2.dp)
                 )
@@ -77,7 +79,7 @@ fun FacultyNoticeBanner(
                         text = note,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFB91C1C),
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(top = 3.dp)
                     )
                 }
@@ -89,7 +91,7 @@ fun FacultyNoticeBanner(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Close Notice",
-                    tint = Color(0xFF92400E).copy(alpha = 0.7f),
+                    tint = colors.content.copy(alpha = 0.75f),
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -111,7 +113,7 @@ fun FacultyNoticeEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Publish / Edit Notice", fontWeight = FontWeight.Bold, color = BrandPrimary) },
+        title = { Text("Publish / Edit Notice", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -140,14 +142,14 @@ fun FacultyNoticeEditDialog(
         confirmButton = {
             Button(
                 onClick = { onPublish(editTitle, editBody, editNote) },
-                colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
                 Text("Publish", color = Color.White)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = Color.Gray)
+                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     )

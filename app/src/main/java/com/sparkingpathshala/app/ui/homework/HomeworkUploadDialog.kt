@@ -202,7 +202,7 @@ fun HomeworkUploadDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(if (attachedFileName != null) "Attached: $attachedFileName" else "Select File (PDF, DOCX, Image, Text)")
                     }
-                    Text("Max upload size: ${AppConstants.MAX_FILE_SIZE_MB.toInt()}MB", fontSize = 10.sp, color = Color.Gray)
+                    Text("Max upload size: ${AppConstants.MAX_FILE_SIZE_MB.toInt()}MB", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },

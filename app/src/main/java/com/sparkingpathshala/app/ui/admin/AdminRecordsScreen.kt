@@ -154,18 +154,9 @@ fun AdminRecordsScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = { Text("Manage Student Records", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = BrandPrimary,
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White
-                )
+            com.sparkingpathshala.app.ui.common.AppTopBar(
+                title = "Manage Student Records",
+                onNavigationClick = onBack
             )
         },
         floatingActionButton = {
@@ -303,7 +294,7 @@ fun AdminRecordsScreen(
                         Text(
                             text = "Total Records: ${filteredRecords.size}",
                             fontSize = 12.sp,
-                            color = Color.Gray,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.Medium
                         )
 
@@ -531,7 +522,7 @@ fun RecordItemRow(
                         Text(
                             text = "Status: ${record.status ?: "Absent"}", 
                             fontWeight = FontWeight.Bold, 
-                            color = if (record.status == "Present") MaterialTheme.colorScheme.primary else Color.Gray,
+                            color = if (record.status == "Present") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 13.sp
                         )
                     }
@@ -549,7 +540,7 @@ fun RecordItemRow(
                         Text(text = "Month: ${record.month ?: "N/A"}", fontSize = 12.sp)
                         Text(text = "Total: ₹${record.totalDue ?: 0.0} | Paid: ₹${record.amountPaid ?: 0.0}", fontSize = 12.sp)
                         if (record.remarks?.isNotBlank() == true) {
-                            Text(text = "Remarks: ${record.remarks}", fontSize = 11.sp, color = Color.Gray)
+                            Text(text = "Remarks: ${record.remarks}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Surface(
@@ -569,7 +560,7 @@ fun RecordItemRow(
             }
             
             IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color.Gray)
+                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -889,7 +880,7 @@ fun RecordDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = Color.Gray)
+                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     )

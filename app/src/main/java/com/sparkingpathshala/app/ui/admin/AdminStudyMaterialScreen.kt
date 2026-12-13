@@ -175,7 +175,7 @@ fun AdminStudyMaterialScreen(
                                 contentColor = if (activeTab == "upload") Color.Black else Color.White
                             ),
                             shape = RoundedCornerShape(20.dp),
-                            border = if (activeTab == "upload") null else androidx.compose.foundation.BorderStroke(1.dp, Color.Gray.copy(alpha = 0.5f)),
+                            border = if (activeTab == "upload") null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                         ) {
                             Text("UPLOAD MATERIAL", fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -189,7 +189,7 @@ fun AdminStudyMaterialScreen(
                                 contentColor = if (activeTab == "manage") Color.Black else Color.White
                             ),
                             shape = RoundedCornerShape(20.dp),
-                            border = if (activeTab == "manage") null else androidx.compose.foundation.BorderStroke(1.dp, Color.Gray.copy(alpha = 0.5f)),
+                            border = if (activeTab == "manage") null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                         ) {
                             Text("MANAGE MATERIALS", fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -197,7 +197,7 @@ fun AdminStudyMaterialScreen(
                     }
                 }
 
-                HorizontalDivider(color = Color.Gray.copy(alpha = 0.15f), modifier = Modifier.padding(bottom = 16.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f), modifier = Modifier.padding(bottom = 16.dp))
 
                 if (activeTab == "upload") {
                     // Upload form (scrollable)
@@ -215,7 +215,7 @@ fun AdminStudyMaterialScreen(
                             OutlinedTextField(
                                 value = title,
                                 onValueChange = { title = it },
-                                placeholder = { Text("e.g. Physics Chapter 1 Notes", color = Color.Gray, fontSize = 14.sp) },
+                                placeholder = { Text("e.g. Physics Chapter 1 Notes", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp) },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -224,7 +224,7 @@ fun AdminStudyMaterialScreen(
                                     focusedContainerColor = Color(0xFF16161B),
                                     unfocusedContainerColor = Color(0xFF16161B),
                                     focusedBorderColor = BrandAccent,
-                                    unfocusedBorderColor = Color.Gray.copy(alpha = 0.3f)
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
                                 )
                             )
                         }
@@ -248,7 +248,7 @@ fun AdminStudyMaterialScreen(
                                         colors = OutlinedTextFieldDefaults.colors(
                                             disabledTextColor = Color.White,
                                             disabledContainerColor = Color(0xFF16161B),
-                                            disabledBorderColor = Color.Gray.copy(alpha = 0.3f),
+                                            disabledBorderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
                                             disabledTrailingIconColor = BrandAccent
                                         ),
                                         shape = RoundedCornerShape(12.dp)
@@ -285,7 +285,7 @@ fun AdminStudyMaterialScreen(
                                         colors = OutlinedTextFieldDefaults.colors(
                                             disabledTextColor = Color.White,
                                             disabledContainerColor = Color(0xFF16161B),
-                                            disabledBorderColor = Color.Gray.copy(alpha = 0.3f),
+                                            disabledBorderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
                                             disabledTrailingIconColor = BrandAccent
                                         ),
                                         shape = RoundedCornerShape(12.dp)
@@ -324,7 +324,7 @@ fun AdminStudyMaterialScreen(
                                     colors = OutlinedTextFieldDefaults.colors(
                                         disabledTextColor = Color.White,
                                         disabledContainerColor = Color(0xFF16161B),
-                                        disabledBorderColor = Color.Gray.copy(alpha = 0.3f),
+                                        disabledBorderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
                                         disabledTrailingIconColor = BrandAccent
                                     ),
                                     shape = RoundedCornerShape(12.dp)
@@ -355,13 +355,13 @@ fun AdminStudyMaterialScreen(
                             OutlinedTextField(
                                 value = batch,
                                 onValueChange = { batch = it },
-                                placeholder = { Text("e.g. Batch A / Morning", color = Color.Gray, fontSize = 13.sp) },
+                                placeholder = { Text("e.g. Batch A / Morning", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) },
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedTextColor = Color.White,
                                     unfocusedTextColor = Color.White,
                                     focusedBorderColor = BrandAccent,
-                                    unfocusedBorderColor = Color.Gray.copy(alpha = 0.3f),
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
                                     focusedContainerColor = Color(0xFF16161B),
                                     unfocusedContainerColor = Color(0xFF16161B)
                                 ),
@@ -389,7 +389,7 @@ fun AdminStudyMaterialScreen(
                                         colors = OutlinedTextFieldDefaults.colors(
                                             disabledTextColor = Color.White,
                                             disabledContainerColor = Color(0xFF16161B),
-                                            disabledBorderColor = Color.Gray.copy(alpha = 0.3f),
+                                            disabledBorderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
                                             disabledTrailingIconColor = BrandAccent
                                         ),
                                         shape = RoundedCornerShape(12.dp)
@@ -424,13 +424,13 @@ fun AdminStudyMaterialScreen(
                                 OutlinedTextField(
                                     value = allowedEmailsInput,
                                     onValueChange = { allowedEmailsInput = it },
-                                    placeholder = { Text("e.g. student1@gmail.com (Leave blank for whole class)", color = Color.Gray, fontSize = 13.sp) },
+                                    placeholder = { Text("e.g. student1@gmail.com (Leave blank for whole class)", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) },
                                     modifier = Modifier.fillMaxWidth(),
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedTextColor = Color.White,
                                         unfocusedTextColor = Color.White,
                                         focusedBorderColor = BrandAccent,
-                                        unfocusedBorderColor = Color.Gray.copy(alpha = 0.3f),
+                                        unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
                                         focusedContainerColor = Color(0xFF16161B),
                                         unfocusedContainerColor = Color(0xFF16161B)
                                     ),
@@ -449,7 +449,7 @@ fun AdminStudyMaterialScreen(
                                     .clickable { filePickerLauncher.launch(arrayOf("application/pdf", "image/*")) },
                                 shape = RoundedCornerShape(12.dp),
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFF16161B)),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Color.Gray.copy(alpha = 0.3f))
+                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -460,7 +460,7 @@ fun AdminStudyMaterialScreen(
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
                                         color = Color(0xFF2C2C35),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.Gray.copy(alpha = 0.5f))
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
                                     ) {
                                         Text(
                                             text = "Browse...",
@@ -475,7 +475,7 @@ fun AdminStudyMaterialScreen(
 
                                     Text(
                                         text = if (selectedFileUri == null) "No file selected." else "$selectedFileName ($selectedFileSizeStr)",
-                                        color = if (selectedFileUri == null) Color.Gray else Color.White,
+                                        color = if (selectedFileUri == null) MaterialTheme.colorScheme.onSurfaceVariant else Color.White,
                                         fontSize = 13.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -619,25 +619,13 @@ fun AdminStudyMaterialScreen(
                             modifier = Modifier.padding(bottom = 8.dp)
                         ) {
                             items(manageCategoryFilters, key = { it.first }) { (catKey, catName) ->
-                                val isSelected = selectedManageCategory == catKey
-                                FilterChip(
-                                    selected = isSelected,
+                                com.sparkingpathshala.app.ui.common.AppFilterChip(
+                                    selected = selectedManageCategory == catKey,
                                     onClick = {
                                         selectedManageCategory = catKey
                                         currentPage = 0
                                     },
-                                    label = { Text(catName, fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = if (catKey == "premium-material") BrandAccent else BrandPrimary,
-                                        selectedLabelColor = if (catKey == "premium-material") Color.Black else Color.White,
-                                        containerColor = Color(0xFF16161B),
-                                        labelColor = Color.White
-                                    ),
-                                    border = FilterChipDefaults.filterChipBorder(
-                                        enabled = true,
-                                        selected = isSelected,
-                                        borderColor = if (catKey == "premium-material") BrandAccent.copy(alpha = 0.5f) else Color.Gray.copy(alpha = 0.3f)
-                                    )
+                                    label = catName
                                 )
                             }
                         }
@@ -648,20 +636,13 @@ fun AdminStudyMaterialScreen(
                             modifier = Modifier.padding(bottom = 8.dp)
                         ) {
                             items(classes, key = { it }) { cls ->
-                                val isSelected = selectedManageClass == cls
-                                FilterChip(
-                                    selected = isSelected,
+                                com.sparkingpathshala.app.ui.common.AppFilterChip(
+                                    selected = selectedManageClass == cls,
                                     onClick = {
                                         selectedManageClass = cls
                                         currentPage = 0
                                     },
-                                    label = { Text(cls, fontSize = 11.sp) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = BrandAccent,
-                                        selectedLabelColor = Color.Black,
-                                        containerColor = Color(0xFF16161B),
-                                        labelColor = Color.LightGray
-                                    )
+                                    label = cls
                                 )
                             }
                         }
@@ -680,12 +661,12 @@ fun AdminStudyMaterialScreen(
                                     manageSearchQuery = it
                                     currentPage = 0
                                 },
-                                placeholder = { Text("Search materials...", color = Color.Gray, fontSize = 12.sp) },
-                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(18.dp)) },
+                                placeholder = { Text("Search materials...", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp)) },
                                 trailingIcon = {
                                     if (manageSearchQuery.isNotEmpty()) {
                                         IconButton(onClick = { manageSearchQuery = "" }) {
-                                            Icon(Icons.Default.Close, contentDescription = "Clear", tint = Color.Gray, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Default.Close, contentDescription = "Clear", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                                         }
                                     }
                                 },
@@ -772,31 +753,15 @@ fun AdminStudyMaterialScreen(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                 ) {
-                                                    Surface(
-                                                        shape = RoundedCornerShape(4.dp),
-                                                        color = if (isPremium) BrandAccent else Color(0xFF2C2C35)
-                                                    ) {
-                                                        Text(
-                                                            text = if (isPremium) "PREMIUM" else material.category.uppercase(),
-                                                            fontSize = 10.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = if (isPremium) Color.Black else BrandAccent,
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                        )
-                                                    }
+                                                    com.sparkingpathshala.app.ui.common.AppStatusBadge(
+                                                        text = if (isPremium) "PREMIUM" else material.category.uppercase(),
+                                                        tone = if (isPremium) com.sparkingpathshala.app.ui.theme.SemanticTone.WARNING else com.sparkingpathshala.app.ui.theme.SemanticTone.PRIMARY
+                                                    )
                                                     val isHidden = material.status == "disabled"
-                                                    Surface(
-                                                        shape = RoundedCornerShape(4.dp),
-                                                        color = if (isHidden) Color(0xFF442525) else Color(0xFF1E3D2F)
-                                                    ) {
-                                                        Text(
-                                                            text = if (isHidden) "HIDDEN" else "ACTIVE",
-                                                            fontSize = 10.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = if (isHidden) Color(0xFFF87171) else Color(0xFF4ADE80),
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                        )
-                                                    }
+                                                    com.sparkingpathshala.app.ui.common.AppStatusBadge(
+                                                        text = if (isHidden) "HIDDEN" else "ACTIVE",
+                                                        tone = if (isHidden) com.sparkingpathshala.app.ui.theme.SemanticTone.ERROR else com.sparkingpathshala.app.ui.theme.SemanticTone.SUCCESS
+                                                    )
                                                 }
 
                                                 Spacer(modifier = Modifier.height(6.dp))
@@ -811,7 +776,7 @@ fun AdminStudyMaterialScreen(
                                                 Text(
                                                     text = "Class: ${material.classLevel}  •  Subject: ${material.subject}",
                                                     fontSize = 12.sp,
-                                                    color = Color.Gray
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                                 if (isPremium && !material.allowedEmails.isNullOrBlank()) {
                                                     Spacer(modifier = Modifier.height(3.dp))
@@ -864,7 +829,7 @@ fun AdminStudyMaterialScreen(
                                                     Icon(
                                                         imageVector = if (isHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                                         contentDescription = if (isHidden) "Show Material" else "Hide Material",
-                                                        tint = if (isHidden) Color.Gray else Color(0xFF4ADE80),
+                                                        tint = if (isHidden) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF4ADE80),
                                                         modifier = Modifier.size(20.dp)
                                                     )
                                                 }
@@ -893,7 +858,7 @@ fun AdminStudyMaterialScreen(
                                     onClick = { if (safePage > 0) currentPage-- },
                                     enabled = safePage > 0,
                                     shape = RoundedCornerShape(8.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Icon(Icons.AutoMirrored.Filled.NavigateBefore, contentDescription = "Previous")
@@ -904,7 +869,7 @@ fun AdminStudyMaterialScreen(
                                 Text(
                                     text = "Page ${safePage + 1} of $totalPages (${filteredAndSortedMaterials.size} items)",
                                     fontSize = 12.sp,
-                                    color = Color.Gray,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = FontWeight.Medium
                                 )
 
@@ -912,7 +877,7 @@ fun AdminStudyMaterialScreen(
                                     onClick = { if (safePage < totalPages - 1) currentPage++ },
                                     enabled = safePage < totalPages - 1,
                                     shape = RoundedCornerShape(8.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Text("Next", fontSize = 12.sp)
@@ -1213,7 +1178,7 @@ fun EditMaterialDialog(
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text("Allowed Emails (Leave blank for whole class)", fontSize = 12.sp, color = Color.Gray)
+                        Text("Allowed Emails (Leave blank for whole class)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(modifier = Modifier.height(4.dp))
                         OutlinedTextField(
                             value = editAllowedEmails,

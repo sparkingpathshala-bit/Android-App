@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
@@ -54,6 +53,9 @@ fun AdminQuizzesScreen(
 
     var quizzes by remember { mutableStateOf<List<AdminQuizInfo>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
+    var scheduleSort by remember { mutableStateOf("Latest") }
+    var showScheduleSort by remember { mutableStateOf(false) }
+    var scheduleLimit by remember { mutableIntStateOf(10) }
 
     // Active creator mode: "manual" or "ai"
     var creatorMode by remember { mutableStateOf("manual") }
@@ -155,21 +157,19 @@ fun AdminQuizzesScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = { Text("Quiz Arena Builder", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFF0F0F12),
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White
-                )
+            com.sparkingpathshala.app.ui.common.AppTopBar(
+                title = "Quiz Arena Builder",
+                onNavigationClick = onBack
             )
         }
     ) { paddingValues ->
+        val sortedQuizzes = remember(quizzes, scheduleSort) {
+            when (scheduleSort) {
+                "Subject A-Z" -> quizzes.sortedBy { it.subject.lowercase() }
+                "Class" -> quizzes.sortedBy { it.classSelection }
+                else -> quizzes.sortedByDescending { it.createdAt }
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -201,10 +201,10 @@ fun AdminQuizzesScreen(
                                 onClick = { creatorMode = "manual" },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (creatorMode == "manual") MaterialTheme.colorScheme.primary else Color.Transparent,
-                                    contentColor = if (creatorMode == "manual") MaterialTheme.colorScheme.onPrimary else Color.Gray
+                                    contentColor = if (creatorMode == "manual") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                 ),
                                 shape = RoundedCornerShape(20.dp),
-                                border = if (creatorMode == "manual") null else androidx.compose.foundation.BorderStroke(1.dp, Color.Gray.copy(alpha = 0.5f)),
+                                border = if (creatorMode == "manual") null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)),
                                 modifier = Modifier.padding(end = 8.dp),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                             ) {
@@ -215,10 +215,10 @@ fun AdminQuizzesScreen(
                                 onClick = { creatorMode = "ai" },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (creatorMode == "ai") MaterialTheme.colorScheme.primary else Color.Transparent,
-                                    contentColor = if (creatorMode == "ai") MaterialTheme.colorScheme.onPrimary else Color.Gray
+                                    contentColor = if (creatorMode == "ai") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                 ),
                                 shape = RoundedCornerShape(20.dp),
-                                border = if (creatorMode == "ai") null else androidx.compose.foundation.BorderStroke(1.dp, Color.Gray.copy(alpha = 0.5f)),
+                                border = if (creatorMode == "ai") null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                             ) {
                                 Text("Generate with AI 🤖", fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -239,20 +239,20 @@ fun AdminQuizzesScreen(
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Subject", color = Color.Gray, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("Subject", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Box(modifier = Modifier.fillMaxWidth()) {
                                     OutlinedTextField(
                                         value = subject,
                                         onValueChange = {},
                                         readOnly = true,
-                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = BrandAccent) },
+                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                                         modifier = Modifier.fillMaxWidth(),
                                         enabled = false,
                                         colors = OutlinedTextFieldDefaults.colors(
-                                            disabledTextColor = Color.White,
-                                            disabledContainerColor = Color(0xFF16161B),
-                                            disabledBorderColor = Color.Gray.copy(alpha = 0.3f)
+                                            disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                                            disabledContainerColor = MaterialTheme.colorScheme.surface,
+                                            disabledBorderColor = MaterialTheme.colorScheme.outline
                                         ),
                                         shape = RoundedCornerShape(12.dp)
                                     )
@@ -269,20 +269,20 @@ fun AdminQuizzesScreen(
                             }
 
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Class", color = Color.Gray, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("Class", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Box(modifier = Modifier.fillMaxWidth()) {
                                     OutlinedTextField(
                                         value = classSelection,
                                         onValueChange = {},
                                         readOnly = true,
-                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = BrandAccent) },
+                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                                         modifier = Modifier.fillMaxWidth(),
                                         enabled = false,
                                         colors = OutlinedTextFieldDefaults.colors(
-                                            disabledTextColor = Color.White,
-                                            disabledContainerColor = Color(0xFF16161B),
-                                            disabledBorderColor = Color.Gray.copy(alpha = 0.3f)
+                                            disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                                            disabledContainerColor = MaterialTheme.colorScheme.surface,
+                                            disabledBorderColor = MaterialTheme.colorScheme.outline
                                         ),
                                         shape = RoundedCornerShape(12.dp)
                                     )
@@ -305,40 +305,40 @@ fun AdminQuizzesScreen(
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Chapter / Unit Name", color = Color.Gray, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("Chapter / Unit Name", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 OutlinedTextField(
                                     value = chapterName,
                                     onValueChange = { chapterName = it },
-                                    placeholder = { Text("e.g. Quadratic Equations", color = Color.Gray, fontSize = 13.sp) },
+                                    placeholder = { Text("e.g. Quadratic Equations", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) },
                                     modifier = Modifier.fillMaxWidth(),
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedTextColor = Color.White,
-                                        unfocusedTextColor = Color.White,
-                                        focusedContainerColor = Color(0xFF16161B),
-                                        unfocusedContainerColor = Color(0xFF16161B),
-                                        focusedBorderColor = BrandAccent,
-                                        unfocusedBorderColor = Color.Gray.copy(alpha = 0.3f)
+                                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                        unfocusedBorderColor = MaterialTheme.colorScheme.outline
                                     ),
                                     shape = RoundedCornerShape(12.dp)
                                 )
                             }
 
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Quiz Type", color = Color.Gray, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("Quiz Type", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Box(modifier = Modifier.fillMaxWidth()) {
                                     OutlinedTextField(
                                         value = quizType,
                                         onValueChange = {},
                                         readOnly = true,
-                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = BrandAccent) },
+                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                                         modifier = Modifier.fillMaxWidth(),
                                         enabled = false,
                                         colors = OutlinedTextFieldDefaults.colors(
-                                            disabledTextColor = Color.White,
-                                            disabledContainerColor = Color(0xFF16161B),
-                                            disabledBorderColor = Color.Gray.copy(alpha = 0.3f)
+                                            disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                                            disabledContainerColor = MaterialTheme.colorScheme.surface,
+                                            disabledBorderColor = MaterialTheme.colorScheme.outline
                                         ),
                                         shape = RoundedCornerShape(12.dp)
                                     )
@@ -357,20 +357,20 @@ fun AdminQuizzesScreen(
 
                         // Date Selector (Full Width)
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            Text("Scheduled Date", color = Color.Gray, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Scheduled Date", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             Spacer(modifier = Modifier.height(4.dp))
                             Box(modifier = Modifier.fillMaxWidth()) {
                                 OutlinedTextField(
                                     value = scheduledDate,
                                     onValueChange = {},
                                     readOnly = true,
-                                    trailingIcon = { Icon(Icons.Default.DateRange, contentDescription = null, tint = BrandAccent) },
+                                    trailingIcon = { Icon(Icons.Default.DateRange, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                                     modifier = Modifier.fillMaxWidth(),
                                     enabled = false,
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        disabledTextColor = Color.White,
-                                        disabledContainerColor = Color(0xFF16161B),
-                                        disabledBorderColor = Color.Gray.copy(alpha = 0.3f)
+                                        disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                                        disabledContainerColor = MaterialTheme.colorScheme.surface,
+                                        disabledBorderColor = MaterialTheme.colorScheme.outline
                                     ),
                                     shape = RoundedCornerShape(12.dp)
                                 )
@@ -386,20 +386,20 @@ fun AdminQuizzesScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Hour (12h)", color = Color.Gray, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("Hour (12h)", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Box(modifier = Modifier.fillMaxWidth()) {
                                     OutlinedTextField(
                                         value = scheduledHour,
                                         onValueChange = {},
                                         readOnly = true,
-                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = BrandAccent) },
+                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                                         modifier = Modifier.fillMaxWidth(),
                                         enabled = false,
                                         colors = OutlinedTextFieldDefaults.colors(
-                                            disabledTextColor = Color.White,
-                                            disabledContainerColor = Color(0xFF16161B),
-                                            disabledBorderColor = Color.Gray.copy(alpha = 0.3f)
+                                            disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                                            disabledContainerColor = MaterialTheme.colorScheme.surface,
+                                            disabledBorderColor = MaterialTheme.colorScheme.outline
                                         ),
                                         shape = RoundedCornerShape(12.dp)
                                     )
@@ -416,20 +416,20 @@ fun AdminQuizzesScreen(
                             }
 
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Minute", color = Color.Gray, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("Minute", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Box(modifier = Modifier.fillMaxWidth()) {
                                     OutlinedTextField(
                                         value = scheduledMinute,
                                         onValueChange = {},
                                         readOnly = true,
-                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = BrandAccent) },
+                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                                         modifier = Modifier.fillMaxWidth(),
                                         enabled = false,
                                         colors = OutlinedTextFieldDefaults.colors(
-                                            disabledTextColor = Color.White,
-                                            disabledContainerColor = Color(0xFF16161B),
-                                            disabledBorderColor = Color.Gray.copy(alpha = 0.3f)
+                                            disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                                            disabledContainerColor = MaterialTheme.colorScheme.surface,
+                                            disabledBorderColor = MaterialTheme.colorScheme.outline
                                         ),
                                         shape = RoundedCornerShape(12.dp)
                                     )
@@ -446,20 +446,20 @@ fun AdminQuizzesScreen(
                             }
 
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("AM/PM", color = Color.Gray, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("AM/PM", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Box(modifier = Modifier.fillMaxWidth()) {
                                     OutlinedTextField(
                                         value = scheduledAmPm,
                                         onValueChange = {},
                                         readOnly = true,
-                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = BrandAccent) },
+                                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                                         modifier = Modifier.fillMaxWidth(),
                                         enabled = false,
                                         colors = OutlinedTextFieldDefaults.colors(
-                                            disabledTextColor = Color.White,
-                                            disabledContainerColor = Color(0xFF16161B),
-                                            disabledBorderColor = Color.Gray.copy(alpha = 0.3f)
+                                            disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                                            disabledContainerColor = MaterialTheme.colorScheme.surface,
+                                            disabledBorderColor = MaterialTheme.colorScheme.outline
                                         ),
                                         shape = RoundedCornerShape(12.dp)
                                     )
@@ -480,40 +480,40 @@ fun AdminQuizzesScreen(
                             // Question appender block inline
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFF16161B)),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Color.Gray.copy(alpha = 0.2f)),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Column(
                                     modifier = Modifier.padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Text("Questions Added: ${questionsList.size}", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
+                                    Text("Questions Added: ${questionsList.size}", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
                                     
                                     OutlinedTextField(
                                         value = qText,
                                         onValueChange = { qText = it },
-                                        placeholder = { Text("Question Text", color = Color.Gray, fontSize = 13.sp) },
+                                        placeholder = { Text("Question Text", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) },
                                         modifier = Modifier.fillMaxWidth(),
-                                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = BrandAccent, unfocusedBorderColor = Color.Gray.copy(alpha = 0.3f))
+                                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface, focusedBorderColor = MaterialTheme.colorScheme.primary, unfocusedBorderColor = MaterialTheme.colorScheme.outline)
                                     )
 
                                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        OutlinedTextField(value = optA, onValueChange = { optA = it }, placeholder = { Text("Option A", color = Color.Gray, fontSize = 13.sp) }, modifier = Modifier.weight(1f), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
-                                        OutlinedTextField(value = optB, onValueChange = { optB = it }, placeholder = { Text("Option B", color = Color.Gray, fontSize = 13.sp) }, modifier = Modifier.weight(1f), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
+                                        OutlinedTextField(value = optA, onValueChange = { optA = it }, placeholder = { Text("Option A", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }, modifier = Modifier.weight(1f), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface))
+                                        OutlinedTextField(value = optB, onValueChange = { optB = it }, placeholder = { Text("Option B", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }, modifier = Modifier.weight(1f), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface))
                                     }
 
                                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        OutlinedTextField(value = optC, onValueChange = { optC = it }, placeholder = { Text("Option C", color = Color.Gray, fontSize = 13.sp) }, modifier = Modifier.weight(1f), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
-                                        OutlinedTextField(value = optD, onValueChange = { optD = it }, placeholder = { Text("Option D", color = Color.Gray, fontSize = 13.sp) }, modifier = Modifier.weight(1f), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
+                                        OutlinedTextField(value = optC, onValueChange = { optC = it }, placeholder = { Text("Option C", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }, modifier = Modifier.weight(1f), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface))
+                                        OutlinedTextField(value = optD, onValueChange = { optD = it }, placeholder = { Text("Option D", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }, modifier = Modifier.weight(1f), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface))
                                     }
 
                                     OutlinedTextField(
                                         value = explanation,
                                         onValueChange = { explanation = it },
-                                        placeholder = { Text("Explanation", color = Color.Gray, fontSize = 13.sp) },
+                                        placeholder = { Text("Explanation", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) },
                                         modifier = Modifier.fillMaxWidth(),
-                                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = BrandAccent)
+                                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface, focusedBorderColor = MaterialTheme.colorScheme.primary)
                                     )
 
                                     Row(
@@ -522,15 +522,15 @@ fun AdminQuizzesScreen(
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text("Correct Option: ", color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Text("Correct Option: ", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                             listOf("A", "B", "C", "D").forEach { opt ->
                                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 4.dp)) {
                                                     RadioButton(
                                                         selected = correctOpt == opt,
                                                         onClick = { correctOpt = opt },
-                                                        colors = RadioButtonDefaults.colors(selectedColor = BrandAccent, unselectedColor = Color.Gray)
+                                                        colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary, unselectedColor = MaterialTheme.colorScheme.outline)
                                                     )
-                                                    Text(opt, color = Color.White, fontSize = 11.sp)
+                                                    Text(opt, color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp)
                                                 }
                                             }
                                         }
@@ -740,13 +740,41 @@ fun AdminQuizzesScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = "Active Schedules",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.padding(top = 12.dp)
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Active Schedules",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Box {
+                                OutlinedButton(
+                                    onClick = { showScheduleSort = true },
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text("Sort: $scheduleSort", fontSize = 11.sp)
+                                }
+                                DropdownMenu(expanded = showScheduleSort, onDismissRequest = { showScheduleSort = false }) {
+                                    listOf("Latest", "Subject A-Z", "Class").forEach { opt ->
+                                        DropdownMenuItem(
+                                            text = { Text(opt, color = MaterialTheme.colorScheme.onSurface) },
+                                            onClick = {
+                                                scheduleSort = opt
+                                                scheduleLimit = 10
+                                                showScheduleSort = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
 
                         if (quizzes.isNotEmpty()) {
                             Row(
@@ -813,8 +841,8 @@ fun AdminQuizzesScreen(
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = Color.Red.copy(alpha = 0.8f),
                                         contentColor = Color.White,
-                                        disabledContainerColor = Color.Gray.copy(alpha = 0.2f),
-                                        disabledContentColor = Color.Gray
+                                        disabledContainerColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f),
+                                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                                     ),
                                     shape = RoundedCornerShape(8.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
@@ -824,7 +852,7 @@ fun AdminQuizzesScreen(
                             }
                         }
 
-                        HorizontalDivider(color = Color.Gray.copy(alpha = 0.15f))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f))
                     }
                 }
 
@@ -837,11 +865,11 @@ fun AdminQuizzesScreen(
                 } else if (quizzes.isEmpty()) {
                     item {
                         Box(modifier = Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
-                            Text("No active schedules found.", color = Color.Gray)
+                            Text("No active schedules found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 } else {
-                    items(quizzes, key = { it.id }, contentType = { "admin_quiz" }) { quiz ->
+                    items(sortedQuizzes.take(scheduleLimit), key = { it.id }, contentType = { "admin_quiz" }) { quiz ->
                         val isLaunched = isQuizActive(quiz.scheduledStart)
                         val isSelected = selectedQuizIds.contains(quiz.id)
 
@@ -1032,9 +1060,19 @@ fun AdminQuizzesScreen(
                                             }
                                         }
                                     ) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color.Red.copy(alpha = 0.8f))
+                                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
                                     }
                                 }
+                            }
+                        }
+                    }
+                    if (sortedQuizzes.size > scheduleLimit) {
+                        item {
+                            AppPrimaryButton(
+                                onClick = { scheduleLimit += 10 },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Load More (${sortedQuizzes.size - scheduleLimit} remaining)")
                             }
                         }
                     }

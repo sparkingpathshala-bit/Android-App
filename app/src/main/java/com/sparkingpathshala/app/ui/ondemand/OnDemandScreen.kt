@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -46,6 +45,7 @@ import com.sparkingpathshala.app.data.local.isAdmin
 import com.sparkingpathshala.app.data.local.isGuest
 import com.sparkingpathshala.app.security.SecurityUtils
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
+import com.sparkingpathshala.app.ui.common.AppTopBar
 import com.sparkingpathshala.app.ui.common.EmptyStateView
 import com.sparkingpathshala.app.ui.theme.*
 
@@ -137,7 +137,7 @@ fun OnDemandScreen(
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { showGuestDialog = false }) {
-                        Text("Dismiss", color = Color.Gray)
+                        Text("Dismiss", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     AppOutlinedButton(
                         text = "Log In",
@@ -199,27 +199,16 @@ fun OnDemandScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = when (currentView) {
-                            is DoubtView.List -> if (currentUser.isAdmin()) "Student Doubt Tickets" else "Ask Doubt Forum"
-                            is DoubtView.Create -> "Ask a Doubt"
-                            is DoubtView.Detail -> "Doubt Ticket Details"
-                        },
-                        fontWeight = FontWeight.Bold
-                    )
+            AppTopBar(
+                title = when (currentView) {
+                    is DoubtView.List -> if (currentUser.isAdmin()) "Student Doubt Tickets" else "Ask Doubt Forum"
+                    is DoubtView.Create -> "Ask a Doubt"
+                    is DoubtView.Detail -> "Doubt Ticket Details"
                 },
-                navigationIcon = {
-                    IconButton(
-                        onClick = {
-                            when (currentView) {
-                                is DoubtView.List -> onBack()
-                                else -> currentView = DoubtView.List
-                            }
-                        }
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                onNavigationClick = {
+                    when (currentView) {
+                        is DoubtView.List -> onBack()
+                        else -> currentView = DoubtView.List
                     }
                 },
                 actions = {
@@ -285,7 +274,7 @@ fun OnDemandScreen(
                                     )
                                     HorizontalDivider()
                                     DropdownMenuItem(
-                                        text = { Text("Delete Ticket", color = Color.Red) },
+                                        text = { Text("Delete Ticket", color = MaterialTheme.colorScheme.error) },
                                         onClick = {
                                             statusExpanded = false
                                             isLoading = true
@@ -302,13 +291,7 @@ fun OnDemandScreen(
                             }
                         }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = BrandPrimary,
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White,
-                    actionIconContentColor = Color.White
-                )
+                }
             )
         },
         floatingActionButton = {
@@ -380,9 +363,39 @@ fun DoubtListContent(
     onDoubtClick: (DoubtResponse) -> Unit,
     onRefresh: () -> Unit
 ) {
+    var searchQuery by remember { mutableStateOf("") }
+    var statusFilter by remember { mutableStateOf("All") }
+    var sortOption by remember { mutableStateOf("Newest First") }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var displayedLimit by remember { mutableIntStateOf(10) }
+
+    LaunchedEffect(searchQuery, statusFilter, sortOption) {
+        displayedLimit = 10
+    }
+
+    val filteredDoubts = remember(doubts, searchQuery, statusFilter, sortOption) {
+        doubts.filter { d ->
+            val matchesStatus = statusFilter == "All" || d.status.equals(statusFilter, ignoreCase = true)
+            val matchesSearch = searchQuery.isBlank() ||
+                d.title.contains(searchQuery, ignoreCase = true) ||
+                d.message.contains(searchQuery, ignoreCase = true) ||
+                d.subject.contains(searchQuery, ignoreCase = true) ||
+                d.studentName.contains(searchQuery, ignoreCase = true)
+            matchesStatus && matchesSearch
+        }.let { list ->
+            when (sortOption) {
+                "Oldest First" -> list.sortedBy { it.createdAt }
+                else -> list.sortedByDescending { it.createdAt }
+            }
+        }
+    }
+    val paginatedDoubts = remember(filteredDoubts, displayedLimit) {
+        filteredDoubts.take(displayedLimit)
+    }
+
     if (isLoading && doubts.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = BrandAccent)
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
         }
     } else if (doubts.isEmpty()) {
         EmptyStateView(
@@ -396,13 +409,68 @@ fun DoubtListContent(
                 .padding(32.dp)
         )
     } else {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(doubts, key = { it.id }, contentType = { "doubt" }) { doubt ->
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                com.sparkingpathshala.app.ui.common.AppSearchField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = "Search doubts...",
+                    modifier = Modifier.weight(1f)
+                )
+                Box {
+                    OutlinedButton(
+                        onClick = { showSortMenu = true },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 14.dp)
+                    ) {
+                        Text(if (sortOption == "Newest First") "Newest" else "Oldest", fontSize = 12.sp)
+                    }
+                    DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                        listOf("Newest First", "Oldest First").forEach { opt ->
+                            DropdownMenuItem(
+                                text = { Text(opt, color = MaterialTheme.colorScheme.onSurface) },
+                                onClick = { sortOption = opt; showSortMenu = false }
+                            )
+                        }
+                    }
+                }
+            }
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(bottom = 6.dp)
+            ) {
+                items(listOf("All", "Pending", "Replied", "Resolved")) { st ->
+                    com.sparkingpathshala.app.ui.common.AppFilterChip(
+                        selected = statusFilter == st,
+                        onClick = { statusFilter = st },
+                        label = st
+                    )
+                }
+            }
+            if (filteredDoubts.isEmpty()) {
+                EmptyStateView(
+                    icon = Icons.Default.Forum,
+                    title = "No Matching Doubts",
+                    subtitle = "No doubts match your current search or status filter.",
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(32.dp)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(paginatedDoubts, key = { it.id }, contentType = { "doubt" }) { doubt ->
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -437,7 +505,7 @@ fun DoubtListContent(
                                 "pending" -> Color(0xFFD84315) // orange-red
                                 "replied" -> Color(0xFF1E88E5) // blue
                                 "resolved" -> Color(0xFF2E7D32) // green
-                                else -> Color.Gray
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
                             }
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
@@ -469,7 +537,7 @@ fun DoubtListContent(
                         Text(
                             text = doubt.message,
                             fontSize = 13.sp,
-                            color = Color.Gray,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -486,22 +554,23 @@ fun DoubtListContent(
                             Text(
                                 text = if (isAdmin) "Student: ${doubt.studentName}" else "You",
                                 fontSize = 11.sp,
-                                color = Color.Gray,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = FontWeight.SemiBold
                             )
                             
                             Text(
                                 text = formatShortDate(doubt.createdAt),
                                 fontSize = 11.sp,
-                                color = Color.Gray
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
                         if (doubt.status.lowercase() == "replied") {
                             Spacer(modifier = Modifier.height(8.dp))
+                            val infoColors = semanticSurfaceColors(SemanticTone.INFO)
                             Surface(
                                 shape = RoundedCornerShape(4.dp),
-                                color = Color(0xFFE3F2FD),
+                                color = infoColors.container,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -511,7 +580,7 @@ fun DoubtListContent(
                                     Icon(
                                         imageVector = Icons.Default.ChatBubble,
                                         contentDescription = null,
-                                        tint = Color(0xFF1E88E5),
+                                        tint = infoColors.content,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -519,15 +588,16 @@ fun DoubtListContent(
                                         text = if (isAdmin) "Student replied. View thread." else "Admin replied. View thread.",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = Color(0xFF1E88E5)
+                                        color = infoColors.content
                                     )
                                 }
                             }
                         } else if (doubt.status.lowercase() == "pending" && isAdmin) {
                             Spacer(modifier = Modifier.height(8.dp))
+                            val warnColors = semanticSurfaceColors(SemanticTone.WARNING)
                             Surface(
                                 shape = RoundedCornerShape(4.dp),
-                                color = Color(0xFFFFF3E0),
+                                color = warnColors.container,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -537,7 +607,7 @@ fun DoubtListContent(
                                     Icon(
                                         imageVector = Icons.Default.ErrorOutline,
                                         contentDescription = null,
-                                        tint = Color(0xFFE65100),
+                                        tint = warnColors.content,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -545,10 +615,21 @@ fun DoubtListContent(
                                         text = "Awaiting your reply.",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = Color(0xFFE65100)
+                                        color = warnColors.content
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+                    if (filteredDoubts.size > displayedLimit) {
+                        item {
+                            AppPrimaryButton(
+                                text = "Load More (${filteredDoubts.size - displayedLimit} remaining)",
+                                onClick = { displayedLimit += 10 },
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 }
@@ -656,7 +737,7 @@ fun AskDoubtForm(
         Text(
             text = "Describe your academic doubt, attach an optional reference image, and our educators will reply shortly.",
             fontSize = 13.sp,
-            color = Color.Gray,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 4.dp, bottom = 20.dp)
         )
@@ -922,12 +1003,12 @@ fun DoubtDetailChat(
                             Text(
                                 text = doubt.message,
                                 fontSize = 14.sp,
-                                color = Color(0xFF212121)
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             
                             if (doubt.fileData != null) {
                                 Spacer(modifier = Modifier.height(12.dp))
-                                Text("Attached image:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.Gray)
+                                Text("Attached image:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Base64Image(
                                     base64Str = doubt.fileData,
@@ -942,7 +1023,7 @@ fun DoubtDetailChat(
                             Text(
                                 text = "By: ${doubt.studentName} (${doubt.studentEmail})",
                                 fontSize = 11.sp,
-                                color = Color.Gray,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = FontWeight.Medium
                             )
                         }
@@ -952,7 +1033,7 @@ fun DoubtDetailChat(
                         text = "Discussion Forum Thread",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
                     )
                 }
@@ -976,7 +1057,7 @@ fun DoubtDetailChat(
                             Text(
                                 text = "${reply.senderName} (${reply.senderRole.uppercase()})",
                                 fontSize = 10.sp,
-                                color = Color.Gray,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                             
@@ -1014,7 +1095,7 @@ fun DoubtDetailChat(
                                     Text(
                                         text = formatShortTime(reply.createdAt),
                                         fontSize = 11.sp,
-                                        color = Color.Gray,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = TextAlign.End,
                                         modifier = Modifier.fillMaxWidth()
                                     )

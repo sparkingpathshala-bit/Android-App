@@ -25,6 +25,8 @@ import com.sparkingpathshala.app.ui.common.EmptyStateView
 import com.sparkingpathshala.app.ui.homework.HomeworkUploadDialog
 import com.sparkingpathshala.app.ui.theme.BrandAccent
 import com.sparkingpathshala.app.ui.theme.BrandPrimary
+import com.sparkingpathshala.app.ui.theme.SemanticTone
+import com.sparkingpathshala.app.ui.theme.semanticSurfaceColors
 
 private val CLASS_OPTIONS = com.sparkingpathshala.app.utils.AppConstants.CLASS_OPTIONS_WITH_ALL
 
@@ -49,21 +51,41 @@ fun AdminHomeworkScreen(
     var showUploadDialog by remember { mutableStateOf(false) }
     var editingHomework by remember { mutableStateOf<HomeworkEntity?>(null) }
     var selectedClassFilter by remember { mutableStateOf("All") }
+    var searchQuery by remember { mutableStateOf("") }
+    var sortOption by remember { mutableStateOf("Latest First") }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var displayedLimit by remember { mutableIntStateOf(10) }
 
-    val filteredList = remember(homeworkList, selectedClassFilter) {
-        if (selectedClassFilter == "All") homeworkList
-        else homeworkList.filter { it.classLevel.equals(selectedClassFilter, ignoreCase = true) || it.classLevel.equals("All", ignoreCase = true) }
+    LaunchedEffect(selectedClassFilter, searchQuery, sortOption) {
+        displayedLimit = 10
+    }
+
+    val filteredList = remember(homeworkList, selectedClassFilter, searchQuery, sortOption) {
+        homeworkList.filter { item ->
+            val matchesClass = selectedClassFilter == "All" ||
+                item.classLevel.equals(selectedClassFilter, ignoreCase = true) ||
+                item.classLevel.equals("All", ignoreCase = true)
+            val matchesSearch = searchQuery.isBlank() ||
+                item.title.contains(searchQuery, ignoreCase = true) ||
+                item.description.contains(searchQuery, ignoreCase = true) ||
+                item.subject.contains(searchQuery, ignoreCase = true) ||
+                (item.topic?.contains(searchQuery, ignoreCase = true) == true)
+            matchesClass && matchesSearch
+        }.let { list ->
+            when (sortOption) {
+                "Due Date" -> list.sortedBy { it.dueDate.ifBlank { "9999" } }
+                "Title A-Z" -> list.sortedBy { it.title.lowercase() }
+                "Subject" -> list.sortedBy { it.subject.lowercase() }
+                else -> list.sortedByDescending { it.createdAt }
+            }
+        }
     }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Admin: Homework Hub", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            com.sparkingpathshala.app.ui.common.AppTopBar(
+                title = "Admin: Homework Hub",
+                onNavigationClick = onNavigateBack,
                 actions = {
                     IconButton(
                         onClick = { viewModel.syncHomework() },
@@ -73,17 +95,40 @@ fun AdminHomeworkScreen(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
-                                color = BrandPrimary
+                                color = MaterialTheme.colorScheme.primary
                             )
                         } else {
                             Icon(Icons.Default.Refresh, contentDescription = "Refresh Homework")
                         }
                     }
                     IconButton(onClick = { showUploadDialog = true }) {
-                        Icon(Icons.Default.Add, contentDescription = "Upload Homework", tint = BrandPrimary)
+                        Icon(Icons.Default.Add, contentDescription = "Upload Homework", tint = MaterialTheme.colorScheme.primary)
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                    Box {
+                        IconButton(onClick = { showSortMenu = true }) {
+                            Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort Homework")
+                        }
+                        DropdownMenu(
+                            expanded = showSortMenu,
+                            onDismissRequest = { showSortMenu = false }
+                        ) {
+                            listOf("Latest First", "Due Date", "Title A-Z", "Subject").forEach { opt ->
+                                DropdownMenuItem(
+                                    text = { Text(opt, color = MaterialTheme.colorScheme.onSurface) },
+                                    onClick = {
+                                        sortOption = opt
+                                        showSortMenu = false
+                                    },
+                                    leadingIcon = {
+                                        if (sortOption == opt) {
+                                            Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
             )
         },
         floatingActionButton = {
@@ -114,23 +159,24 @@ fun AdminHomeworkScreen(
 
             // Dismissible Storage Purge Banner
             if (showPurgeNotice) {
+                val tone = semanticSurfaceColors(SemanticTone.SUCCESS)
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                     shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFFE8F5E9)
+                    color = tone.container
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Storage, contentDescription = null, tint = Color(0xFF2E7D32), modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Storage, contentDescription = null, tint = tone.content, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Homework older than 30 days auto purged",
                             fontSize = 12.sp,
-                            color = Color(0xFF2E7D32),
+                            color = tone.content,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
                         )
@@ -141,13 +187,23 @@ fun AdminHomeworkScreen(
                             Icon(
                                 Icons.Default.Close,
                                 contentDescription = "Close",
-                                tint = Color(0xFF2E7D32),
+                                tint = tone.content,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
                     }
                 }
             }
+
+            // Search Bar
+            com.sparkingpathshala.app.ui.common.AppSearchField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = "Search homework...",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            )
 
             // Class Filter Chips
             SecondaryScrollableTabRow(
@@ -180,12 +236,15 @@ fun AdminHomeworkScreen(
                 val uniqueFilteredList = remember(filteredList) {
                     filteredList.distinctBy { it.id }
                 }
+                val paginatedAdminHomework = remember(uniqueFilteredList, displayedLimit) {
+                    uniqueFilteredList.take(displayedLimit)
+                }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(uniqueFilteredList, key = { "admin_hw_${it.id}" }) { item ->
+                    items(paginatedAdminHomework, key = { "admin_hw_${it.id}" }) { item ->
                         val rawTitle = item.title
                         val rawDesc = item.description
                         val isAssignment = rawTitle.startsWith("[Assignment]", ignoreCase = true) || rawDesc.contains("Assignment", ignoreCase = true)
@@ -253,12 +312,30 @@ fun AdminHomeworkScreen(
                                 val cleanTitle = rawTitle.removePrefix("[Assignment]").removePrefix("[Homework]").trim().ifBlank { "Homework Task" }
                                 Text(cleanTitle, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
                                 if (rawDesc.isNotBlank()) {
-                                    Text(rawDesc, fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(top = 2.dp), maxLines = 2)
+                                    Text(rawDesc, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp), maxLines = 2)
                                 }
                                 val rawDue = item.dueDate
                                 if (rawDue.isNotBlank()) {
-                                    Text("Due: $rawDue", fontSize = 11.sp, color = Color(0xFFD32F2F), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+                                    Text(
+                                        text = com.sparkingpathshala.app.utils.DateUtils.formatDueDateLabel(rawDue),
+                                        fontSize = 11.sp,
+                                        color = semanticSurfaceColors(SemanticTone.ERROR).content,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
                                 }
+                            }
+                        }
+                    }
+                    if (uniqueFilteredList.size > displayedLimit) {
+                        item {
+                            com.sparkingpathshala.app.ui.theme.AppPrimaryButton(
+                                onClick = { displayedLimit += 10 },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp)
+                            ) {
+                                Text("Load More (${uniqueFilteredList.size - displayedLimit} remaining)")
                             }
                         }
                     }

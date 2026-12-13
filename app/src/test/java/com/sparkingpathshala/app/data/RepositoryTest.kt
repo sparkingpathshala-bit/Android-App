@@ -636,6 +636,11 @@ class RepositoryTest {
         override suspend fun getQuizHistory(token: String): QuizHistoryResponse = QuizHistoryResponse(quizHistoryList.toList())
         override suspend fun refreshFallbackBank(token: String, request: RefreshFallbackBankRequest): SimpleMessageResponse = SimpleMessageResponse("Success")
         override suspend fun getFallbackBankStats(token: String): FallbackBankStatsResponse = FallbackBankStatsResponse()
+        override suspend fun forgotPassword(request: ForgotPasswordRequest): SimpleMessageResponse =
+            SimpleMessageResponse("If an account exists for that email, a password reset link has been sent.")
+        override suspend fun logout(token: String): SimpleMessageResponse = SimpleMessageResponse("Logged out")
+        override suspend fun refreshToken(request: RefreshTokenRequest): AuthResponse =
+            AuthResponse(token = "refreshed_bearer_token")
         override suspend fun getAppVersion(): AppVersionResponse = AppVersionResponse()
     }
 
@@ -2585,8 +2590,8 @@ class RepositoryTest {
         assertTrue(result.isSuccess)
         val version = result.getOrNull()
         assertNotNull(version)
-        assertEquals(35, version?.latestVersionCode)
-        assertEquals("3.5", version?.latestVersionName)
+        assertEquals(36, version?.latestVersionCode)
+        assertEquals("3.6", version?.latestVersionName)
         assertEquals(7, version?.sessionLifetimeDays)
     }
 
@@ -3025,5 +3030,49 @@ class RepositoryTest {
         } finally {
             tempCacheDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun authResetLogoutAndRefresh_delegateToApiAndPersistSession() = runBlocking {
+        var forgotEmailCaptured: String? = null
+        var logoutTokenCaptured: String? = null
+        var refreshTokenCaptured: String? = null
+
+        val spyApi = object : FakeApiService() {
+            override suspend fun forgotPassword(request: ForgotPasswordRequest): SimpleMessageResponse {
+                forgotEmailCaptured = request.email
+                return SimpleMessageResponse("Reset link dispatched")
+            }
+
+            override suspend fun logout(token: String): SimpleMessageResponse {
+                logoutTokenCaptured = token
+                return SimpleMessageResponse("Session revoked")
+            }
+
+            override suspend fun refreshToken(request: RefreshTokenRequest): AuthResponse {
+                refreshTokenCaptured = request.refreshToken
+                return AuthResponse(token = "fresh_jwt_token_v2")
+            }
+        }
+
+        val (repo, _) = createDoubtTestRepo(spyApi)
+        val loginRes = repo.login("student@sparkingpathshala.in", "password123")
+        assertTrue(loginRes.isSuccess)
+
+        val forgotRes = repo.forgotPassword("Student@SparkingPathshala.in ")
+        assertTrue(forgotRes.isSuccess)
+        assertEquals("student@sparkingpathshala.in", forgotEmailCaptured)
+        assertEquals("Reset link dispatched", forgotRes.getOrNull())
+
+        val invalidForgot = repo.forgotPassword("not-an-email")
+        assertTrue(invalidForgot.isFailure)
+
+        val refreshRes = repo.refreshSessionToken("refresh_tok_1")
+        assertTrue(refreshRes.isSuccess)
+        assertEquals("refresh_tok_1", refreshTokenCaptured)
+        assertEquals("fresh_jwt_token_v2", refreshRes.getOrNull())
+
+        repo.logout()
+        assertEquals("Bearer fresh_jwt_token_v2", logoutTokenCaptured)
     }
 }

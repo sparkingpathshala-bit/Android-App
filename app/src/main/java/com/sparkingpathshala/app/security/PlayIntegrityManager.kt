@@ -19,6 +19,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
 /**
@@ -295,6 +297,122 @@ object PlayIntegrityManager {
                 }
             }
         } ?: TokenFetchOutcome.Failure(errorCode = null, message = "Integrity request timed out")
+    }
+
+    /**
+     * Synchronous bounded attestation helper for OkHttp background dispatcher threads.
+     * Avoids `runBlocking` event-loop bridges inside network interceptors.
+     */
+    fun attestActionBlocking(
+        context: Context,
+        action: String,
+        subjectId: String,
+        payloadRef: String,
+        cloudProjectNumber: Long = BuildConfig.PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER
+    ): AttestationResult {
+        val requestHash = computeActionRequestHash(action, subjectId, payloadRef)
+        if (cloudProjectNumber <= 0L) {
+            return AttestationResult.Unavailable("PLAY_INTEGRITY_PROJECT_NUMBER not configured", requestHash)
+        }
+
+        if (tokenProvider == null) {
+            prepareProviderLatch(context, cloudProjectNumber)
+        }
+        val provider = tokenProvider
+            ?: return AttestationResult.Unavailable("StandardIntegrityTokenProvider unavailable", requestHash)
+
+        val firstOutcome = requestFromProviderLatch(provider, requestHash)
+        if (firstOutcome is TokenFetchOutcome.Success) {
+            return AttestationResult.Token(firstOutcome.token, requestHash)
+        }
+
+        val failure = firstOutcome as TokenFetchOutcome.Failure
+        if (failure.errorCode == StandardIntegrityErrorCode.INTEGRITY_TOKEN_PROVIDER_INVALID) {
+            tokenProvider = null
+            val rewarmed = prepareProviderLatch(context, cloudProjectNumber)
+            if (rewarmed != null) {
+                val retryOutcome = requestFromProviderLatch(rewarmed, requestHash)
+                if (retryOutcome is TokenFetchOutcome.Success) {
+                    return AttestationResult.Token(retryOutcome.token, requestHash)
+                }
+                val retryFailure = retryOutcome as TokenFetchOutcome.Failure
+                retryFailure.remediableException?.let { ex ->
+                    _remediationEvents.tryEmit(RemediationRequest.FromException(ex, resolveDialogTypeCode(ex)))
+                }
+                return AttestationResult.Unavailable(retryFailure.message, requestHash)
+            }
+            return AttestationResult.Unavailable("Integrity provider re-warm rate limited or unavailable", requestHash)
+        }
+
+        failure.remediableException?.let { ex ->
+            _remediationEvents.tryEmit(RemediationRequest.FromException(ex, resolveDialogTypeCode(ex)))
+        }
+        return AttestationResult.Unavailable(failure.message, requestHash)
+    }
+
+    private fun requestFromProviderLatch(
+        provider: StandardIntegrityManager.StandardIntegrityTokenProvider,
+        requestHash: String
+    ): TokenFetchOutcome {
+        val latch = CountDownLatch(1)
+        var outcome: TokenFetchOutcome = TokenFetchOutcome.Failure(errorCode = null, message = "Integrity request timed out")
+        try {
+            val tokenReq = StandardIntegrityManager.StandardIntegrityTokenRequest.builder()
+                .setRequestHash(requestHash)
+                .build()
+            provider.request(tokenReq)
+                .addOnSuccessListener { response ->
+                    latestIntegrityToken = response
+                    outcome = TokenFetchOutcome.Success(response.token())
+                    latch.countDown()
+                }
+                .addOnFailureListener { err ->
+                    val integrityEx = err as? StandardIntegrityException
+                    val remediable = if (integrityEx?.isRemediable == true) integrityEx else null
+                    outcome = TokenFetchOutcome.Failure(
+                        errorCode = integrityEx?.errorCode,
+                        message = err.message ?: "Integrity request failed",
+                        remediableException = remediable
+                    )
+                    latch.countDown()
+                }
+            latch.await(1500L, TimeUnit.MILLISECONDS)
+        } catch (t: Throwable) {
+            outcome = TokenFetchOutcome.Failure(
+                errorCode = (t as? StandardIntegrityException)?.errorCode,
+                message = t.message ?: "Integrity exception"
+            )
+        }
+        return outcome
+    }
+
+    private fun prepareProviderLatch(
+        context: Context,
+        cloudProjectNumber: Long
+    ): StandardIntegrityManager.StandardIntegrityTokenProvider? {
+        if (!warmUpRateLimiter.tryAcquire()) return null
+        val latch = CountDownLatch(1)
+        var resolved: StandardIntegrityManager.StandardIntegrityTokenProvider? = null
+        try {
+            val appContext = context.applicationContext ?: context
+            val manager = IntegrityManagerFactory.createStandard(appContext)
+            val req = StandardIntegrityManager.PrepareIntegrityTokenRequest.builder()
+                .setCloudProjectNumber(cloudProjectNumber)
+                .build()
+            manager.prepareIntegrityToken(req)
+                .addOnSuccessListener { provider ->
+                    tokenProvider = provider
+                    resolved = provider
+                    latch.countDown()
+                }
+                .addOnFailureListener {
+                    latch.countDown()
+                }
+            latch.await(1500L, TimeUnit.MILLISECONDS)
+        } catch (_: Throwable) {
+            // Unavailable without Play Services
+        }
+        return resolved
     }
 
     private suspend fun prepareProviderSync(

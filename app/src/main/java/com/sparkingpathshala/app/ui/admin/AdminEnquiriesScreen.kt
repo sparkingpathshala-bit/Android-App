@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.automirrored.filled.ContactSupport
 import androidx.compose.material.icons.filled.*
@@ -60,7 +59,9 @@ fun AdminEnquiriesScreen(
                 enquiriesList = list
             }.onFailure { exception ->
                 Toast.makeText(context, "Failed to load enquiries: ${exception.localizedMessage}", Toast.LENGTH_LONG).show()
-                Log.w("AdminEnquiries", "Failed to load enquiries", exception)
+                if (com.sparkingpathshala.app.BuildConfig.DEBUG) {
+                    Log.w("AdminEnquiries", "Failed to load enquiries: ${exception.javaClass.simpleName}")
+                }
             }
         }
     }
@@ -112,23 +113,14 @@ fun AdminEnquiriesScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Student Enquiries", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            com.sparkingpathshala.app.ui.common.AppTopBar(
+                title = "Student Enquiries",
+                onNavigationClick = onBack,
                 actions = {
                     IconButton(onClick = { loadEnquiries(silent = false) }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Refresh Enquiries", tint = Color.White)
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh Enquiries")
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = BrandPrimary,
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White
-                )
+                }
             )
         }
     ) { paddingValues ->
@@ -289,7 +281,7 @@ fun EnquiryItemCard(
         "CONTACTED", "ADMITTED" -> Color(0xFF1C1C1E)
         "CLOSED" -> Color(0xFF007AFF)
         "IGNORED", "REJECTED" -> Color(0xFFFFFFFF)
-        else -> Color.Gray
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     val statusBg = when (enquiry.status.uppercase()) {
@@ -346,7 +338,7 @@ fun EnquiryItemCard(
             Text(
                 text = "${enquiry.email} | ${enquiry.mobile}",
                 fontSize = 12.sp,
-                color = Color.Gray
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -533,7 +525,7 @@ fun EnquiryEditDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = Color.Gray)
+                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     )

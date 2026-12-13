@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.sparkingpathshala.app.data.local.NotificationEntity
 import com.sparkingpathshala.app.security.SecurityUtils
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
+import com.sparkingpathshala.app.ui.common.AppTopBar
 import com.sparkingpathshala.app.ui.common.EmptyStateView
 import com.sparkingpathshala.app.ui.theme.BrandPrimary
 import com.sparkingpathshala.app.ui.theme.SparkingIconBox
@@ -47,48 +48,66 @@ fun NotificationCenterScreen(
     }
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0: All, 1: Unread, 2: Alerts
+    var sortOption by remember { mutableStateOf("Newest First") }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var displayedLimit by remember { mutableIntStateOf(15) }
     val tabs = listOf("All (${notifications.size})", "Unread ($unreadCount)", "Alerts")
 
-    val filteredNotifications = remember(notifications, selectedTab) {
-        when (selectedTab) {
+    LaunchedEffect(selectedTab, sortOption) {
+        displayedLimit = 15
+    }
+
+    val filteredNotifications = remember(notifications, selectedTab, sortOption) {
+        val tabFiltered = when (selectedTab) {
             1 -> notifications.filter { !it.isRead }
             2 -> notifications.filter { it.priority == "HIGH" || it.category == "SECURITY" || it.category == "ATTENDANCE" }
             else -> notifications
         }
+        when (sortOption) {
+            "Oldest First" -> tabFiltered.sortedBy { it.timestamp }
+            "Priority" -> tabFiltered.sortedWith(
+                compareByDescending<NotificationEntity> { it.priority == "HIGH" }.thenByDescending { it.timestamp }
+            )
+            else -> tabFiltered.sortedByDescending { it.timestamp }
+        }
+    }
+    val paginatedNotifications = remember(filteredNotifications, displayedLimit) {
+        filteredNotifications.take(displayedLimit)
     }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Notifications", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text(
-                            text = if (unreadCount > 0) "$unreadCount unread updates" else "You are all caught up!",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            AppTopBar(
+                title = "Notifications",
+                subtitle = if (unreadCount > 0) "$unreadCount unread updates" else "You are all caught up!",
+                onNavigationClick = onNavigateBack,
+                isDrawerMenu = false,
                 actions = {
                     if (notifications.isNotEmpty()) {
+                        Box {
+                            IconButton(onClick = { showSortMenu = true }) {
+                                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort Notifications")
+                            }
+                            DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                                listOf("Newest First", "Oldest First", "Priority").forEach { opt ->
+                                    DropdownMenuItem(
+                                        text = { Text(opt, color = MaterialTheme.colorScheme.onSurface) },
+                                        onClick = { sortOption = opt; showSortMenu = false }
+                                    )
+                                }
+                            }
+                        }
                         IconButton(onClick = { viewModel.markAllNotificationsAsRead() }) {
-                            Icon(Icons.Default.DoneAll, contentDescription = "Mark all as read", tint = BrandPrimary)
+                            Icon(Icons.Default.DoneAll, contentDescription = "Mark all as read", tint = MaterialTheme.colorScheme.primary)
                         }
                         IconButton(onClick = {
                             viewModel.clearAllNotifications()
                             Toast.makeText(context, "All notifications cleared", Toast.LENGTH_SHORT).show()
                         }) {
-                            Icon(Icons.Default.DeleteSweep, contentDescription = "Clear All", tint = Color(0xFFD32F2F))
+                            Icon(Icons.Default.DeleteSweep, contentDescription = "Clear All", tint = MaterialTheme.colorScheme.error)
                         }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                }
             )
         }
     ) { padding ->
@@ -128,7 +147,7 @@ fun NotificationCenterScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(filteredNotifications, key = { it.id }) { notif ->
+                    items(paginatedNotifications, key = { it.id }) { notif ->
                         NotificationCard(
                             notification = notif,
                             onClick = {
@@ -139,6 +158,16 @@ fun NotificationCenterScreen(
                                 viewModel.deleteNotification(notif.id)
                             }
                         )
+                    }
+                    if (filteredNotifications.size > displayedLimit) {
+                        item {
+                            com.sparkingpathshala.app.ui.theme.AppPrimaryButton(
+                                onClick = { displayedLimit += 15 },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Load More (${filteredNotifications.size - displayedLimit} remaining)")
+                            }
+                        }
                     }
                 }
             }
@@ -242,14 +271,14 @@ fun NotificationCard(
                     Text(
                         text = SecurityUtils.formatIndianDate(notification.timestamp, "dd MMM, hh:mm a"),
                         fontSize = 10.sp,
-                        color = Color.Gray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     IconButton(
                         onClick = onDelete,
                         modifier = Modifier.size(20.dp)
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = Color.Gray, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
                     }
                 }
             }

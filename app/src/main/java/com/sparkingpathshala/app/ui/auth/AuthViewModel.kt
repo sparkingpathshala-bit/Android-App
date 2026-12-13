@@ -197,4 +197,24 @@ class AuthViewModel(private val repository: AppRepository) : ViewModel() {
             }
         }
     }
+
+    fun forgotPassword(email: String, onResult: (Result<String>) -> Unit) {
+        viewModelScope.launch {
+            val result = repository.forgotPassword(email)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                onResult(result)
+            }
+        }
+    }
+
+    companion object {
+        fun validateSignupPassword(password: String, confirmPassword: String): String? {
+            if (password.length < 8) return "Password must be at least 8 characters"
+            if (!password.any { it.isLetter() } || !password.any { it.isDigit() }) {
+                return "Password must include at least one letter and one number"
+            }
+            if (password != confirmPassword) return "Passwords do not match"
+            return null
+        }
+    }
 }

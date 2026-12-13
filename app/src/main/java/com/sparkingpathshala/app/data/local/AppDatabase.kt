@@ -281,7 +281,7 @@ interface NotificationDao {
         HomeworkEntity::class,
         NotificationEntity::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -620,6 +620,22 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Performance migration from Room v14 to v15:
+         * - Adds composite indexes on `fees`, `results`, `study_materials`, and `homework`
+         *   aligned with user-scoped DAO query predicates and sort orders.
+         */
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_fees_userId_dueDate` ON `fees` (`userId`, `dueDate`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_results_userId_date` ON `results` (`userId`, `date`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_study_materials_userId_classLevel_title` ON `study_materials` (`userId`, `classLevel`, `title`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_study_materials_userId_isDownloaded` ON `study_materials` (`userId`, `isDownloaded`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_homework_userId_classLevel_createdAt` ON `homework` (`userId`, `classLevel`, `createdAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_homework_userId_isDownloaded` ON `homework` (`userId`, `isDownloaded`)")
+            }
+        }
+
         fun getDatabase(context: android.content.Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val appContext = context.applicationContext
@@ -630,7 +646,7 @@ abstract class AppDatabase : RoomDatabase() {
                     DATABASE_NAME
                 )
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_12_13, MIGRATION_13_14)
+                    .addMigrations(MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
                     .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
                     .build()
                 INSTANCE = instance

@@ -13,7 +13,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -96,18 +95,9 @@ fun AdminStudentsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Manage Students", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = BrandPrimary,
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White
-                )
+            com.sparkingpathshala.app.ui.common.AppTopBar(
+                title = "Manage Students",
+                onNavigationClick = onBack
             )
         },
         floatingActionButton = {
@@ -345,14 +335,14 @@ fun StudentRowItem(
                 Spacer(modifier = Modifier.height(4.dp))
                 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(text = "Email: ", fontSize = 12.sp, color = Color.Gray, fontWeight = FontWeight.Medium)
+                    Text(text = "Email: ", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
                     Text(text = student.email, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f), fontWeight = FontWeight.SemiBold)
                 }
 
                 student.mobile?.let { mobile ->
                     Spacer(modifier = Modifier.height(2.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(text = "Mobile: ", fontSize = 12.sp, color = Color.Gray, fontWeight = FontWeight.Medium)
+                        Text(text = "Mobile: ", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
                         Text(text = mobile, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -364,12 +354,12 @@ fun StudentRowItem(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(text = "Class: ", fontSize = 12.sp, color = Color.Gray, fontWeight = FontWeight.Medium)
+                        Text(text = "Class: ", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
                         Text(text = student.classSelection, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(text = "Fee: ", fontSize = 12.sp, color = Color.Gray, fontWeight = FontWeight.Medium)
+                        Text(text = "Fee: ", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
                         Text(text = "₹${student.monthlyFee ?: 0.0}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -425,7 +415,7 @@ fun StudentRowItem(
                         },
                         dismissButton = {
                             TextButton(onClick = { showConfirmDelete = false }) {
-                                Text("Cancel", color = Color.Gray)
+                                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     )
@@ -433,8 +423,8 @@ fun StudentRowItem(
 
                 OutlinedButton(
                     onClick = { showConfirmDelete = true },
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.Gray),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Gray),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
                     shape = CircleShape,
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(vertical = 8.dp)
@@ -501,7 +491,7 @@ fun EditStudentDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = Color.Gray)
+                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     )
@@ -554,7 +544,7 @@ fun AddStudentDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = Color.Gray)
+                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     )

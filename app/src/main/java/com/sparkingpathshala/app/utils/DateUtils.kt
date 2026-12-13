@@ -79,4 +79,56 @@ object DateUtils {
         val date = parseIsoStringToDate(dateString) ?: return false
         return date.before(Date())
     }
+
+    fun formatReadableDate(dateString: String?, fallback: String = ""): String {
+        if (dateString.isNullOrBlank()) return fallback
+        val parsed = parseIsoStringToDate(dateString) ?: return dateString.trim()
+        return try {
+            val fmt = SimpleDateFormat("d MMM yyyy", Locale.ENGLISH).apply {
+                timeZone = defaultTimeZone
+            }
+            fmt.format(parsed)
+        } catch (_: Exception) {
+            dateString.trim()
+        }
+    }
+
+    fun formatReadableDateTime(dateString: String?, fallback: String = ""): String {
+        if (dateString.isNullOrBlank()) return fallback
+        val parsed = parseIsoStringToDate(dateString) ?: return dateString.trim()
+        return try {
+            val tz = defaultTimeZone
+            val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }
+            val todayStr = dayFmt.format(Date())
+            val parsedDayStr = dayFmt.format(parsed)
+            val timeFmt = SimpleDateFormat("h:mm a", Locale.ENGLISH).apply { timeZone = tz }
+            val hasExplicitTime = dateString.contains(":")
+            when {
+                parsedDayStr == todayStr && hasExplicitTime -> "Today • ${timeFmt.format(parsed)}"
+                parsedDayStr == todayStr -> "Today"
+                hasExplicitTime -> "${formatReadableDate(dateString)} • ${timeFmt.format(parsed)}"
+                else -> formatReadableDate(dateString)
+            }
+        } catch (_: Exception) {
+            dateString.trim()
+        }
+    }
+
+    fun formatDueDateLabel(dueDate: String?): String {
+        if (dueDate.isNullOrBlank()) return ""
+        val parsed = parseIsoStringToDate(dueDate) ?: return "Due: ${dueDate.trim()}"
+        return try {
+            val tz = defaultTimeZone
+            val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }
+            val todayStr = dayFmt.format(Date())
+            val dueStr = dayFmt.format(parsed)
+            when {
+                dueStr == todayStr -> "Due Today"
+                dueStr < todayStr -> "Due ${formatReadableDate(dueDate)} • Overdue"
+                else -> "Due ${formatReadableDate(dueDate)}"
+            }
+        } catch (_: Exception) {
+            "Due: ${dueDate.trim()}"
+        }
+    }
 }

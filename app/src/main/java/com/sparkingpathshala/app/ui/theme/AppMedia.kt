@@ -87,7 +87,9 @@ fun AsyncBase64Image(
                         bitmap = decodedBitmap
                     }
                 } catch (_: Exception) {
-                    Log.w("AsyncBase64Image", "Unable to decode embedded image payload")
+                    if (com.sparkingpathshala.app.BuildConfig.DEBUG) {
+                        Log.w("AsyncBase64Image", "Unable to decode embedded image payload")
+                    }
                 }
             }
         } else {

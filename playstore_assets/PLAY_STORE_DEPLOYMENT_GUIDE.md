@@ -118,14 +118,15 @@ Join Sparking Pathshala today and ignite your academic journey!
 2. Confirm **Store presence > Main store listing** matches Section 1 (icon `512×512`, feature graphic `1024×500`, 8 screenshots from [`playstore_assets/screenshots/`](file:///Users/sajjanmallik/Desktop/Android%20App/playstore_assets/screenshots/)).
 3. Confirm **Policy and programs > App content** declarations match Section 2 (including `https://sparkingpathshala.in/delete-account` and reviewer demo credentials).
 4. Go to **Release > Testing > Internal testing** (recommended smoke check) or **Release > Production** -> **Create new release**:
-   - Upload [`app-release.aab`](file:///Users/sajjanmallik/Desktop/Android%20App/playstore_assets/app-release.aab) (`versionCode = 35`, `versionName = "3.5"`).
+   - Upload [`app-release.aab`](file:///Users/sajjanmallik/Desktop/Android%20App/playstore_assets/app-release.aab) (`versionCode = 36`, `versionName = "3.6"`).
    - Upload [`mapping.txt`](file:///Users/sajjanmallik/Desktop/Android%20App/app/build/outputs/mapping/release/mapping.txt) so Play Console Vitals de-obfuscates crash traces.
-   - **Release name:** `3.5 (Build 35)`
+   - **Release name:** `3.6 (Build 36)`
    - **Release notes:**
      ```text
-     - Fixed homework PDF and attachment download/opening errors ("File format error, can't open the file")
-     - Added support for inline data URLs, raw Base64, HTTP/relative URLs, and JSON-wrapped homework attachments
-     - Added magic-byte file validation and automatic healing of corrupted offline homework caches
-     - Fixed homework preview dialog state after offline download and extension-aware MIME resolution
+     • Restored authentic adaptive & themed app launcher icons across all Android devices
+     • Enhanced Android 15+ edge-to-edge layout, display cutouts, and keyboard resizing
+     • Added sorting and progressive pagination across Study Material, Homework, Quizzes, and Admin hubs
+     • Improved Light/Dark theme contrast, quiz sync reliability, and Play Integrity cold-start performance
+     • Strengthened encrypted local persistence and security refinements
      ```
 5. Click **Next / Save** -> resolve any pre-launch warnings -> **Start rollout**.

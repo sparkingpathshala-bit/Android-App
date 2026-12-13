@@ -39,11 +39,19 @@ fun DashboardScreen(
     onNavigateToAdminQuizzes: () -> Unit = {},
     onNavigateToNotifications: () -> Unit = {},
     onNavigateToDownloads: () -> Unit = {},
+    onDrawerStateChanged: (Boolean) -> Unit = {},
+    onNavigateToLogin: () -> Unit = {},
+    onNavigateToSignup: () -> Unit = {},
     content: @Composable (PaddingValues, onOpenDrawer: () -> Unit) -> Unit
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val user by viewModel.user.collectAsState()
+    val guestSelectedClass by viewModel.guestSelectedClass.collectAsState()
+
+    LaunchedEffect(drawerState.isOpen) {
+        onDrawerStateChanged(drawerState.isOpen)
+    }
 
     val context = LocalContext.current
     var wasOffline by remember { mutableStateOf(false) }
@@ -127,52 +135,89 @@ fun DashboardScreen(
                 onNavigateToDownloads = onNavigateToDownloads,
                 onNavigateToPremiumMaterial = onNavigateToPremiumMaterial,
                 onNavigateToOnDemand = onNavigateToOnDemand,
-                onShowLogout = { showLogoutDialog = true }
+                onShowLogout = { showLogoutDialog = true },
+                guestSelectedClass = guestSelectedClass,
+                onGuestSelectedClassChange = { viewModel.setGuestSelectedClass(it) },
+                onNavigateToLogin = onNavigateToLogin,
+                onNavigateToSignup = onNavigateToSignup
             )
         }
     ) {
-        Scaffold(
-            bottomBar = {
-                val visibleNavScreens = remember(user) {
-                        when {
-                            user.isAdmin() -> listOf(
-                                BottomBarScreen.HOME,
-                                BottomBarScreen.MATERIAL,
-                                BottomBarScreen.HOMEWORK,
-                                BottomBarScreen.ATTENDANCE,
-                                BottomBarScreen.PROFILE
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useNavRail = maxWidth >= 600.dp
+            val visibleNavScreens = remember(user) {
+                when {
+                    user.isAdmin() -> listOf(
+                        BottomBarScreen.HOME,
+                        BottomBarScreen.MATERIAL,
+                        BottomBarScreen.HOMEWORK,
+                        BottomBarScreen.ATTENDANCE,
+                        BottomBarScreen.PROFILE
+                    )
+                    else -> listOf(
+                        BottomBarScreen.HOME,
+                        BottomBarScreen.MATERIAL,
+                        BottomBarScreen.HOMEWORK,
+                        BottomBarScreen.QUIZ,
+                        BottomBarScreen.PROFILE
+                    )
+                }
+            }
+
+            Scaffold(
+                bottomBar = {
+                    if (!useNavRail) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 6.dp,
+                            border = androidx.compose.foundation.BorderStroke(
+                                0.5.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                             )
-                            user.isGuest() -> listOf(
-                                BottomBarScreen.HOME,
-                                BottomBarScreen.QUIZ,
-                                BottomBarScreen.MATERIAL,
-                                BottomBarScreen.PROFILE
-                            )
-                            else -> listOf(
-                                BottomBarScreen.HOME,
-                                BottomBarScreen.MATERIAL,
-                                BottomBarScreen.HOMEWORK,
-                                BottomBarScreen.QUIZ,
-                                BottomBarScreen.PROFILE
-                            )
+                        ) {
+                            NavigationBar(
+                                containerColor = Color.Transparent,
+                                windowInsets = NavigationBarDefaults.windowInsets,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                visibleNavScreens.forEach { screen ->
+                                    NavigationBarItem(
+                                        icon = { Icon(screen.icon, contentDescription = screen.title) },
+                                        label = {
+                                            Text(
+                                                text = screen.title,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        selected = currentTab == screen,
+                                        onClick = { onTabSelected(screen) },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    )
+                                }
+                            }
                         }
                     }
-
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 6.dp,
-                        border = androidx.compose.foundation.BorderStroke(
-                            0.5.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                        )
-                    ) {
-                        NavigationBar(
-                            containerColor = Color.Transparent,
-                            windowInsets = WindowInsets.navigationBars,
-                            modifier = Modifier.fillMaxWidth()
+                }
+            ) { paddingValues ->
+                if (useNavRail) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        NavigationRail(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            windowInsets = NavigationRailDefaults.windowInsets,
+                            modifier = Modifier.fillMaxHeight()
                         ) {
+                            Spacer(modifier = Modifier.height(12.dp))
                             visibleNavScreens.forEach { screen ->
-                                NavigationBarItem(
+                                NavigationRailItem(
                                     icon = { Icon(screen.icon, contentDescription = screen.title) },
                                     label = {
                                         Text(
@@ -185,7 +230,7 @@ fun DashboardScreen(
                                     },
                                     selected = currentTab == screen,
                                     onClick = { onTabSelected(screen) },
-                                    colors = NavigationBarItemDefaults.colors(
+                                    colors = NavigationRailItemDefaults.colors(
                                         selectedIconColor = MaterialTheme.colorScheme.primary,
                                         selectedTextColor = MaterialTheme.colorScheme.primary,
                                         indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
@@ -195,11 +240,18 @@ fun DashboardScreen(
                                 )
                             }
                         }
+                        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            content(paddingValues) {
+                                scope.launch { drawerState.open() }
+                            }
+                        }
                     }
-            }
-        ) { paddingValues ->
-            content(paddingValues) {
-                scope.launch { drawerState.open() }
+                } else {
+                    content(paddingValues) {
+                        scope.launch { drawerState.open() }
+                    }
+                }
             }
         }
     }

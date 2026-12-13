@@ -2,8 +2,10 @@ package com.sparkingpathshala.app.ui.fees
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Environment
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -13,7 +15,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -39,44 +40,24 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.sparkingpathshala.app.data.local.FeeEntity
 import com.sparkingpathshala.app.data.remote.TransactionResponse
+import com.sparkingpathshala.app.security.SecurityUtils
+import com.sparkingpathshala.app.ui.common.AppTopBar
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
 import com.sparkingpathshala.app.ui.theme.*
 
 data class StatusColor(val text: Color, val bg: Color, val border: Color)
 
+@Composable
 fun getStatusColors(status: String): StatusColor {
-    return when (status.lowercase()) {
-        "paid" -> StatusColor(
-            text = Color(0xFF2E7D32),
-            bg = Color(0xFFE8F5E9),
-            border = Color(0xFF81C784)
-        )
-        "partially paid" -> StatusColor(
-            text = Color(0xFFE65100),
-            bg = Color(0xFFFFF3E0),
-            border = Color(0xFFFFB74D)
-        )
-        "adjusted / waiver", "waiver" -> StatusColor(
-            text = Color(0xFF6A1B9A),
-            bg = Color(0xFFF3E5F5),
-            border = Color(0xFFBA68C8)
-        )
-        "pending approval", "pending" -> StatusColor(
-            text = Color(0xFF0277BD),
-            bg = Color(0xFFE1F5FE),
-            border = Color(0xFF4FC3F7)
-        )
-        "rejected" -> StatusColor(
-            text = Color(0xFFC62828),
-            bg = Color(0xFFFFEBEE),
-            border = Color(0xFFEF5350)
-        )
-        else -> StatusColor( // Unpaid
-            text = Color(0xFFC62828),
-            bg = Color(0xFFFFEBEE),
-            border = Color(0xFFEF5350)
-        )
+    val tone = when (status.lowercase()) {
+        "paid" -> SemanticTone.SUCCESS
+        "partially paid" -> SemanticTone.WARNING
+        "adjusted / waiver", "waiver" -> SemanticTone.INFO
+        "pending approval", "pending" -> SemanticTone.INFO
+        else -> SemanticTone.ERROR
     }
+    val colors = semanticSurfaceColors(tone)
+    return StatusColor(text = colors.content, bg = colors.container, border = colors.border)
 }
 
 internal fun encodeUpiQrMatrix(upiUri: String): BitMatrix? {
@@ -290,57 +271,76 @@ fun FeesScreen(
         null
     }
 
+    var pendingCsvContent by remember { mutableStateOf<String?>(null) }
+    val csvCreateDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri: Uri? ->
+        val content = pendingCsvContent
+        pendingCsvContent = null
+        if (uri != null && content != null) {
+            coroutineScope.launch(Dispatchers.IO) {
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(content.toByteArray(Charsets.UTF_8))
+                    } ?: throw IllegalStateException("Unable to open destination file")
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "Fees history CSV exported successfully.", Toast.LENGTH_SHORT).show()
+                    }
+                } catch (e: Exception) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "CSV export failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Fee Portal & Ledger", fontWeight = FontWeight.Black, color = Color.White) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
-                    }
-                },
+            AppTopBar(
+                title = "Fee Portal & Ledger",
+                onNavigationClick = onBack,
                 actions = {
                     if (fees.isNotEmpty()) {
                         IconButton(onClick = {
-                            coroutineScope.launch(Dispatchers.IO) {
-                                try {
-                                    val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-                                    val file = java.io.File(dir, "SparkingPathshala_FeesHistory_${currentUser?.name?.replace(" ", "_")}.csv")
-                                    val csv = StringBuilder()
-                                    csv.append("Month,Total Due,Amount Paid,Waived,Status,Payment Mode,Date,UTR Ref\n")
-                                    fullMonthlyLedger.forEach { f ->
-                                        csv.append("${f.month},${f.amount},${f.amountPaid},${f.adjustedAmount},${f.status},${f.paymentMode},${f.paidDate},${f.receiptUrl}\n")
-                                    }
-                                    java.io.FileOutputStream(file).use { out ->
-                                        out.write(csv.toString().toByteArray())
-                                    }
-                                    withContext(Dispatchers.Main) {
-                                        Toast.makeText(context, "Saved CSV to: ${file.name}\nPath: ${file.absolutePath}", Toast.LENGTH_LONG).show()
-                                    }
-                                } catch (e: Exception) {
-                                    withContext(Dispatchers.Main) {
-                                        Toast.makeText(context, "CSV Save failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-                                    }
-                                }
+                            val csv = StringBuilder()
+                            csv.append("Month,Total Due,Amount Paid,Waived,Status,Payment Mode,Date,UTR Ref\n")
+                            fullMonthlyLedger.forEach { f ->
+                                val cells = listOf(
+                                    SecurityUtils.escapeCsvCell(f.month),
+                                    SecurityUtils.escapeCsvCell(f.amount.toString()),
+                                    SecurityUtils.escapeCsvCell(f.amountPaid.toString()),
+                                    SecurityUtils.escapeCsvCell(f.adjustedAmount.toString()),
+                                    SecurityUtils.escapeCsvCell(f.status),
+                                    SecurityUtils.escapeCsvCell(f.paymentMode),
+                                    SecurityUtils.escapeCsvCell(f.paidDate),
+                                    SecurityUtils.escapeCsvCell(f.receiptUrl)
+                                )
+                                csv.append(cells.joinToString(",")).append("\n")
                             }
+                            pendingCsvContent = csv.toString()
+                            val safeStudentName = SecurityUtils.sanitizeFileName(currentUser?.name ?: "Student")
+                            csvCreateDocumentLauncher.launch("SparkingPathshala_FeesHistory_${safeStudentName}.csv")
                         }) {
-                            Icon(Icons.Default.Download, contentDescription = "CSV", tint = Color.White)
+                            Icon(Icons.Default.Download, contentDescription = "Export CSV", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = BrandPrimary)
+                }
             )
         }
     ) { paddingValues ->
+        var receiptsLimit by remember { mutableIntStateOf(10) }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .padding(paddingValues)
+                .padding(paddingValues),
+            contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
+                    .widthIn(max = 600.dp)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -470,8 +470,8 @@ fun FeesScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth()) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Amount Paid", fontSize = 11.sp, color = Color.Gray)
-                                        Text("₹${selectedMonthData.amountPaid}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2E7D32))
+                                        Text("Amount Paid", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("₹${selectedMonthData.amountPaid}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = semanticSurfaceColors(SemanticTone.SUCCESS).content)
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("Current Month Due", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -482,7 +482,7 @@ fun FeesScreen(
                                 Row(modifier = Modifier.fillMaxWidth()) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("Concession / Waiver", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("₹${selectedMonthData.adjustedAmount}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6A1B9A))
+                                        Text("₹${selectedMonthData.adjustedAmount}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = semanticSurfaceColors(SemanticTone.INFO).content)
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("Payment Mode", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -601,20 +601,22 @@ fun FeesScreen(
                     }
                 } else {
                     item {
+                        val successColors = semanticSurfaceColors(SemanticTone.SUCCESS)
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9)),
+                            colors = CardDefaults.cardColors(containerColor = successColors.container),
+                            border = BorderStroke(1.dp, successColors.border),
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Row(
                                 modifier = Modifier.padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF2E7D32))
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = successColors.content)
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = "Dues Cleared for $selectedStudentMonth! All tuition fee installments are settled.",
-                                    color = Color(0xFF2E7D32),
+                                    color = successColors.content,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -652,7 +654,7 @@ fun FeesScreen(
                                 text = { Text("Receipts", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
                                 modifier = Modifier.background(if (logsTab == "receipts") BrandPrimary else Color.Transparent),
                                 selectedContentColor = Color.White,
-                                unselectedContentColor = Color.Gray
+                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Tab(
                                 selected = logsTab == "proofs",
@@ -660,16 +662,16 @@ fun FeesScreen(
                                 text = { Text("Proofs (${proofsList.count { it.status.lowercase() == "pending approval" || it.status.lowercase() == "rejected" }})", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
                                 modifier = Modifier.background(if (logsTab == "proofs") BrandPrimary else Color.Transparent),
                                 selectedContentColor = Color.White,
-                                unselectedContentColor = Color.Gray
+                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                 }
 
                 if (logsTab == "receipts") {
-                    val officialReceipts = fullMonthlyLedger.filter { 
+                    val officialReceipts = fullMonthlyLedger.filter {
                         it.amountPaid > 0.0 || it.adjustedAmount > 0.0
-                    }
+                    }.sortedByDescending { it.paidDate }
 
                     if (officialReceipts.isEmpty()) {
                         item {
@@ -679,11 +681,11 @@ fun FeesScreen(
                                     .padding(vertical = 24.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("No official ledger receipts found yet.", color = Color.Gray, fontSize = 14.sp)
+                                Text("No official ledger receipts found yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                             }
                         }
                     } else {
-                        items(officialReceipts, key = { it.id }, contentType = { "fee" }) { rec ->
+                        items(officialReceipts.take(receiptsLimit), key = { it.id }, contentType = { "fee" }) { rec ->
                             val rem = maxOf(0.0, rec.amount - rec.amountPaid - rec.adjustedAmount)
                             val statusColors = getStatusColors(rec.status)
 
@@ -718,12 +720,12 @@ fun FeesScreen(
 
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text("Paid", fontSize = 10.sp, color = Color.Gray)
-                                            Text("₹${rec.amountPaid}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2E7D32))
+                                            Text("Paid", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("₹${rec.amountPaid}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = semanticSurfaceColors(SemanticTone.SUCCESS).content)
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text("Waived", fontSize = 10.sp, color = Color.Gray)
-                                            Text("₹${rec.adjustedAmount}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6A1B9A))
+                                            Text("Waived", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("₹${rec.adjustedAmount}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = semanticSurfaceColors(SemanticTone.INFO).content)
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text("Remaining Due", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -756,6 +758,18 @@ fun FeesScreen(
                                 }
                             }
                         }
+                        if (officialReceipts.size > receiptsLimit) {
+                            item {
+                                AppPrimaryButton(
+                                    onClick = { receiptsLimit += 10 },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp)
+                                ) {
+                                    Text("Load More (${officialReceipts.size - receiptsLimit} remaining)")
+                                }
+                            }
+                        }
                     }
                 } else {
                     // Proofs tab
@@ -783,7 +797,7 @@ fun FeesScreen(
                                     .padding(vertical = 24.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("No pending transaction proofs found.", color = Color.Gray, fontSize = 14.sp)
+                                Text("No pending transaction proofs found.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                             }
                         }
                     } else {
@@ -821,15 +835,15 @@ fun FeesScreen(
 
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text("Amount Submitted", fontSize = 10.sp, color = Color.Gray)
+                                            Text("Amount Submitted", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Text("₹${tx.amount}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text("UTR Ref", fontSize = 10.sp, color = Color.Gray)
+                                            Text("UTR Ref", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Text(tx.utrNumber ?: "N/A", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text("Date Submitted", fontSize = 10.sp, color = Color.Gray)
+                                            Text("Date Submitted", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             val dateClean = tx.createdAt.substringBefore("T")
                                             Text(text = dateClean, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         }
@@ -837,13 +851,15 @@ fun FeesScreen(
 
                                     val reason = tx.rejectionReason
                                     if (reason != null && reason.isNotEmpty() && reason != "N/A") {
+                                        val errColors = semanticSurfaceColors(SemanticTone.ERROR)
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .background(Color(0xFFFFEBEE), RoundedCornerShape(4.dp))
+                                                .background(errColors.container, RoundedCornerShape(4.dp))
+                                                .border(1.dp, errColors.border, RoundedCornerShape(4.dp))
                                                 .padding(6.dp)
                                         ) {
-                                            Text(text = "Rejection Reason: $reason", color = Color(0xFFC62828), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                            Text(text = "Rejection Reason: $reason", color = errColors.content, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                                         }
                                     }
                                 }
@@ -938,7 +954,7 @@ fun FeesScreen(
                     dismissButton = {
                         if (!isProcessing) {
                             TextButton(onClick = { showUtrDialog = false }) {
-                                Text("Cancel", color = Color.Gray)
+                                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -1047,14 +1063,16 @@ fun ReceiptOverviewDialog(
                 Text(text = "-----------------------------------------", color = MaterialTheme.colorScheme.outlineVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 Spacer(modifier = Modifier.height(8.dp))
 
+                val paidColors = semanticSurfaceColors(SemanticTone.SUCCESS)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFFE8F5E9), RoundedCornerShape(8.dp))
+                        .background(paidColors.container, RoundedCornerShape(8.dp))
+                        .border(1.dp, paidColors.border, RoundedCornerShape(8.dp))
                         .padding(8.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("PAID & VERIFIED", color = Color(0xFF2E7D32), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("PAID & VERIFIED", color = paidColors.content, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
             }
         },
@@ -1074,36 +1092,47 @@ fun ReceiptOverviewDialog(
                     Icon(Icons.Default.Share, contentDescription = "Share", tint = BrandPrimary)
                 }
 
-                Button(
+                AppPrimaryButton(
                     onClick = {
                         coroutineScope.launch(Dispatchers.IO) {
                             try {
-                                val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-                                val file = java.io.File(dir, "Sparking_Receipt_${fee.title.replace(" ", "_")}.txt")
+                                val exportsDir = java.io.File(context.cacheDir, "exports").apply { mkdirs() }
+                                val safeTitle = SecurityUtils.sanitizeFileName(fee.title)
+                                val file = java.io.File(exportsDir, "Sparking_Receipt_${safeTitle}.txt")
                                 java.io.FileOutputStream(file).use { out ->
-                                    out.write(receiptText.toByteArray())
+                                    out.write(receiptText.toByteArray(Charsets.UTF_8))
                                 }
+                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                                 withContext(Dispatchers.Main) {
-                                    Toast.makeText(context, "Receipt saved to: ${file.name}\nPath: ${file.absolutePath}", Toast.LENGTH_LONG).show()
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        putExtra(Intent.EXTRA_SUBJECT, "Sparking Pathshala Fee Receipt")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    val chooser = Intent.createChooser(shareIntent, "Save or Share Receipt").apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    context.startActivity(chooser)
                                 }
                             } catch (e: Exception) {
                                 withContext(Dispatchers.Main) {
-                                    Toast.makeText(context, "Download failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, "Export failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
                                 }
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
                 ) {
                     Icon(Icons.Default.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Download", color = Color.White)
+                    Text("Export", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", color = Color.Gray)
+                Text("Close", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     )

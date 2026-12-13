@@ -6,7 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.CalendarToday
@@ -14,14 +14,18 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sparkingpathshala.app.data.local.AttendanceEntity
-import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
+import com.sparkingpathshala.app.ui.common.AppStatusBadge
+import com.sparkingpathshala.app.ui.common.AppTopBar
 import com.sparkingpathshala.app.ui.common.EmptyStateView
-import com.sparkingpathshala.app.ui.theme.BrandPrimary
+import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
+import com.sparkingpathshala.app.ui.theme.AppPrimaryButton
+import com.sparkingpathshala.app.ui.theme.SemanticTone
+import com.sparkingpathshala.app.ui.theme.semanticSurfaceColors
+import com.sparkingpathshala.app.utils.DateUtils
 
 @Composable
 fun AttendanceScreen(
@@ -57,37 +61,44 @@ fun AttendanceScreen(
     }
 
     var selectedMonth by remember { mutableStateOf("All") }
+    var sortOption by remember { mutableStateOf("Latest First") }
     var expandedDropdown by remember { mutableStateOf(false) }
+    var expandedSort by remember { mutableStateOf(false) }
+    var displayedLimit by remember { mutableIntStateOf(15) }
 
-    val filteredAttendance = remember(attendance, selectedMonth) {
-        if (selectedMonth == "All") {
+    LaunchedEffect(selectedMonth, sortOption) {
+        displayedLimit = 15
+    }
+
+    val filteredAttendance = remember(attendance, selectedMonth, sortOption) {
+        val filtered = if (selectedMonth == "All") {
             attendance
         } else {
             attendance.filter { extractYearMonth(it.date) == selectedMonth }
         }
+        when (sortOption) {
+            "Oldest First" -> filtered.sortedBy { it.date }
+            "Present First" -> filtered.sortedWith(compareByDescending<com.sparkingpathshala.app.data.local.AttendanceEntity> { it.isPresent }.thenByDescending { it.date })
+            "Absent First" -> filtered.sortedWith(compareBy<com.sparkingpathshala.app.data.local.AttendanceEntity> { it.isPresent }.thenByDescending { it.date })
+            else -> filtered.sortedByDescending { it.date }
+        }
+    }
+    val paginatedAttendance = remember(filteredAttendance, displayedLimit) {
+        filteredAttendance.take(displayedLimit)
     }
 
     val totalDays = filteredAttendance.size
     val presentDays = filteredAttendance.count { it.isPresent }
     val absentDays = totalDays - presentDays
-    val percentage = if (totalDays > 0) {
+    val percentage: Int? = if (totalDays > 0) {
         (presentDays.toFloat() / totalDays * 100).toInt()
-    } else 100
+    } else null
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Attendance Tracker", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = BrandPrimary,
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White
-                )
+            AppTopBar(
+                title = "Attendance Tracker",
+                onNavigationClick = onBack
             )
         }
     ) { scaffoldPadding ->
@@ -95,147 +106,200 @@ fun AttendanceScreen(
             scaffoldPadding.calculateBottomPadding(),
             paddingValues.calculateBottomPadding()
         )
-        LazyColumn(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .padding(
                     top = scaffoldPadding.calculateTopPadding(),
                     bottom = effectiveBottomPadding
-                )
-                .padding(16.dp),
-            contentPadding = PaddingValues(bottom = 72.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                ),
+            contentAlignment = Alignment.TopCenter
         ) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Viewing: ${if (selectedMonth == "All") "All Months" else formatMonthYear(selectedMonth)}",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = BrandPrimary
-                    )
-                    
-                    Box {
-                        Button(
-                            onClick = { expandedDropdown = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("Filter Month", fontSize = 12.sp, color = Color.White)
-                        }
-                        
-                        DropdownMenu(
-                            expanded = expandedDropdown,
-                            onDismissRequest = { expandedDropdown = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("All Months") },
-                                onClick = {
-                                    selectedMonth = "All"
-                                    expandedDropdown = false
-                                }
-                            )
-                            uniqueMonths.forEach { yyyyMM ->
-                                DropdownMenuItem(
-                                    text = { Text(formatMonthYear(yyyyMM)) },
-                                    onClick = {
-                                        selectedMonth = yyyyMM
-                                        expandedDropdown = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            // Overall summary card
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 600.dp)
+                    .padding(16.dp),
+                contentPadding = PaddingValues(bottom = 72.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Attendance Summary",
-                            fontSize = 14.sp,
-                            color = Color.Gray
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "$percentage%",
-                            fontSize = 36.sp,
+                            text = "Viewing: ${if (selectedMonth == "All") "All Months" else formatMonthYear(selectedMonth)}",
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (percentage >= 75) Color(0xFF2E7D32) else Color(0xFFC62828)
+                            color = MaterialTheme.colorScheme.primary
                         )
-                        
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = if (percentage >= 75) "Great! You satisfy the 75% attendance criteria." else "Warning: Attendance falls short of the required 75% criteria.",
-                            fontSize = 12.sp,
-                            color = if (percentage >= 75) Color(0xFF2E7D32) else Color(0xFFC62828),
-                            fontWeight = FontWeight.Medium
-                        )
-                        
-                        Spacer(modifier = Modifier.height(16.dp))
-                        HorizontalDivider(color = Color.LightGray.copy(alpha = 0.5f))
-                        Spacer(modifier = Modifier.height(16.dp))
-                        
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceAround
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(text = "Present", fontSize = 12.sp, color = Color.Gray)
-                                Text(text = "$presentDays Days", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF4CAF50))
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box {
+                                OutlinedButton(
+                                    onClick = { expandedSort = true },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Text(sortOption, fontSize = 12.sp)
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(16.dp))
+                                }
+                                DropdownMenu(
+                                    expanded = expandedSort,
+                                    onDismissRequest = { expandedSort = false }
+                                ) {
+                                    listOf("Latest First", "Oldest First", "Present First", "Absent First").forEach { opt ->
+                                        DropdownMenuItem(
+                                            text = { Text(opt, color = MaterialTheme.colorScheme.onSurface) },
+                                            onClick = {
+                                                sortOption = opt
+                                                expandedSort = false
+                                            }
+                                        )
+                                    }
+                                }
                             }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(text = "Absent", fontSize = 12.sp, color = Color.Gray)
-                                Text(text = "$absentDays Days", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF44336))
-                            }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(text = "Total Days", fontSize = 12.sp, color = Color.Gray)
-                                Text(text = "$totalDays Days", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = BrandPrimary)
+                            Box {
+                                AppPrimaryButton(
+                                    text = "Filter Month",
+                                    onClick = { expandedDropdown = true }
+                                )
+
+                                DropdownMenu(
+                                    expanded = expandedDropdown,
+                                    onDismissRequest = { expandedDropdown = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("All Months") },
+                                        onClick = {
+                                            selectedMonth = "All"
+                                            expandedDropdown = false
+                                        }
+                                    )
+                                    uniqueMonths.forEach { yyyyMM ->
+                                        DropdownMenuItem(
+                                            text = { Text(formatMonthYear(yyyyMM)) },
+                                            onClick = {
+                                                selectedMonth = yyyyMM
+                                                expandedDropdown = false
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
-
-            item {
-                Text(
-                    text = "Daily Logs",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = BrandPrimary,
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
-            }
-
-            if (filteredAttendance.isEmpty()) {
+                // Overall summary card
                 item {
-                    EmptyStateView(
-                        icon = Icons.Default.CalendarToday,
-                        title = "No Attendance Records",
-                        subtitle = "No attendance logs have been recorded for ${if (selectedMonth == "All") "this academic session" else formatMonthYear(selectedMonth)} yet.",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 32.dp)
+                    val successColors = semanticSurfaceColors(SemanticTone.SUCCESS)
+                    val errorColors = semanticSurfaceColors(SemanticTone.ERROR)
+                    val summaryColor = when {
+                        percentage == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                        percentage >= 75 -> successColors.content
+                        else -> errorColors.content
+                    }
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "Attendance Summary",
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = percentage?.let { "$it%" } ?: "—",
+                                fontSize = 36.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = summaryColor
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = when {
+                                    percentage == null -> "No attendance logs recorded yet."
+                                    percentage >= 75 -> "Great! You satisfy the 75% attendance criteria."
+                                    else -> "Warning: Attendance falls short of the required 75% criteria."
+                                },
+                                fontSize = 12.sp,
+                                color = summaryColor,
+                                fontWeight = FontWeight.Medium
+                            )
+
+                            Spacer(modifier = Modifier.height(16.dp))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceAround
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(text = "Present", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(text = "$presentDays Days", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = successColors.content)
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(text = "Absent", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(text = "$absentDays Days", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = errorColors.content)
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(text = "Total Days", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(text = "$totalDays Days", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Text(
+                        text = "Daily Logs",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(vertical = 4.dp)
                     )
                 }
-            } else {
-                items(filteredAttendance, key = { it.date }, contentType = { "attendance" }) { record ->
-                    AttendanceItemRow(record = record)
+
+                if (filteredAttendance.isEmpty()) {
+                    item {
+                        EmptyStateView(
+                            icon = Icons.Default.CalendarToday,
+                            title = "No Attendance Records",
+                            subtitle = "No attendance logs have been recorded for ${if (selectedMonth == "All") "this academic session" else formatMonthYear(selectedMonth)} yet.",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp)
+                        )
+                    }
+                } else {
+                    items(paginatedAttendance, key = { it.date }, contentType = { "attendance" }) { record ->
+                        AttendanceItemRow(record = record)
+                    }
+                    if (filteredAttendance.size > displayedLimit) {
+                        item {
+                            AppPrimaryButton(
+                                onClick = { displayedLimit += 15 },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                Text("Load More (${filteredAttendance.size - displayedLimit} remaining)")
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -244,11 +308,13 @@ fun AttendanceScreen(
 
 @Composable
 fun AttendanceItemRow(record: AttendanceEntity) {
+    val tone = if (record.isPresent) SemanticTone.SUCCESS else SemanticTone.ERROR
+    val colors = semanticSurfaceColors(tone)
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
@@ -263,7 +329,7 @@ fun AttendanceItemRow(record: AttendanceEntity) {
                     modifier = Modifier
                         .size(38.dp)
                         .background(
-                            color = if (record.isPresent) Color(0xFFDCFCE7) else Color(0xFFFEE2E2),
+                            color = colors.container,
                             shape = RoundedCornerShape(12.dp)
                         ),
                     contentAlignment = Alignment.Center
@@ -271,14 +337,14 @@ fun AttendanceItemRow(record: AttendanceEntity) {
                     Icon(
                         imageVector = if (record.isPresent) Icons.Default.CheckCircle else Icons.Default.Warning,
                         contentDescription = null,
-                        tint = if (record.isPresent) Color(0xFF16A34A) else Color(0xFFDC2626),
+                        tint = colors.content,
                         modifier = Modifier.size(20.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(14.dp))
                 Column {
                     Text(
-                        text = record.date,
+                        text = DateUtils.formatReadableDate(record.date, record.date),
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurface
@@ -286,23 +352,15 @@ fun AttendanceItemRow(record: AttendanceEntity) {
                     Text(
                         text = record.remarks.ifBlank { if (record.isPresent) "Regular Attendance" else "Absent" },
                         fontSize = 12.sp,
-                        color = Color.Gray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = if (record.isPresent) Color(0xFFDCFCE7) else Color(0xFFFEE2E2)
-            ) {
-                Text(
-                    text = if (record.isPresent) "PRESENT" else "ABSENT",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    color = if (record.isPresent) Color(0xFF15803D) else Color(0xFFB91C1C),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                )
-            }
+
+            AppStatusBadge(
+                text = if (record.isPresent) "PRESENT" else "ABSENT",
+                tone = tone
+            )
         }
     }
 }

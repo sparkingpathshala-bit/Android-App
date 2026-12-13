@@ -30,11 +30,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.sparkingpathshala.app.data.local.*
+import com.sparkingpathshala.app.ui.common.AppStatusBadge
 import com.sparkingpathshala.app.ui.common.DeleteAccountConfirmationDialog
 import com.sparkingpathshala.app.ui.common.LogoutConfirmationDialog
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
 import com.sparkingpathshala.app.ui.dashboard.SyncState
 import com.sparkingpathshala.app.ui.theme.*
+import com.sparkingpathshala.app.utils.AppConstants
 
 @Composable
 fun HomeTabContent(
@@ -91,32 +93,38 @@ fun HomeTabContent(
     val fees by viewModel.fees.collectAsState()
     val results by viewModel.results.collectAsState()
     val attendance by viewModel.attendance.collectAsState()
+    val quizzes by viewModel.quizzes.collectAsState()
+    val homeworkList by viewModel.homeworkList.collectAsState()
+    val guestSelectedClass by viewModel.guestSelectedClass.collectAsState()
     val downloadedCount by viewModel.downloadedCount.collectAsState()
     val syncState by viewModel.syncState.collectAsState()
+    val isGuest = user.isGuest()
 
     val pendingFees = remember(fees) {
         fees.filter { !it.isPaid }.sumOf { it.amount }
     }
-    val attendancePercentage = remember(attendance) {
+    val attendancePercentage: Int? = remember(attendance) {
         val totalAttendanceDays = attendance.size
         val presentDays = attendance.count { it.isPresent }
         if (totalAttendanceDays > 0) {
             (presentDays.toFloat() / totalAttendanceDays * 100).toInt()
-        } else 100
+        } else null
     }
 
-    val averageScore = remember(results) {
-        if (results.isNotEmpty()) {
-            (results.sumOf { it.marksObtained.toFloat() / it.maxMarks } / results.size * 100).toInt()
-        } else 0
+    val averageScore: Int? = remember(results) {
+        val valid = results.filter { it.maxMarks > 0 }
+        if (valid.isNotEmpty()) {
+            (valid.sumOf { it.marksObtained / it.maxMarks } / valid.size * 100).toInt()
+        } else null
     }
 
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var showGuestClassMenu by remember { mutableStateOf(false) }
     val prefs = remember { context.getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE) }
-    var noticeTitle by remember { mutableStateOf(prefs.getString("notice_title", "Faculty Notice: Prof. Verma") ?: "Faculty Notice: Prof. Verma") }
-    var noticeBody by remember { mutableStateOf(prefs.getString("notice_body", "Physics revision test on Electromagnetism moved to Thursday 4:00 PM.") ?: "Physics revision test on Electromagnetism moved to Thursday 4:00 PM.") }
-    var noticeNote by remember { mutableStateOf(prefs.getString("notice_note", "✍️ Bring your NCERT formula sheet!") ?: "✍️ Bring your NCERT formula sheet!") }
+    var noticeTitle by remember { mutableStateOf(prefs.getString("notice_title", "") ?: "") }
+    var noticeBody by remember { mutableStateOf(prefs.getString("notice_body", "") ?: "") }
+    var noticeNote by remember { mutableStateOf(prefs.getString("notice_note", "") ?: "") }
     var showNoticeBanner by remember { mutableStateOf(!prefs.getBoolean("notice_dismissed_key", false)) }
     var showEditNoticeDialog by remember { mutableStateOf(false) }
 
@@ -156,6 +164,7 @@ fun HomeTabContent(
         onConfirm = onLogout
     )
 
+    val activeClassLabel = if (isGuest) guestSelectedClass else (user?.classLevel ?: "Class 10")
     val homeScrollState = rememberScrollState()
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -188,8 +197,7 @@ fun HomeTabContent(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(Color.White)
-                                    .border(BorderStroke(1.5.dp, BrandAccent), RoundedCornerShape(14.dp))
+                                    .background(Color(0xFFFFFBF5))
                                     .clickable(onClickLabel = "Open Navigation Menu", onClick = onOpenDrawer),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -198,7 +206,7 @@ fun HomeTabContent(
                                     contentDescription = "Sparking Pathshala Logo - Tap to open menu",
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .padding(2.dp),
+                                        .padding(4.dp),
                                     contentScale = androidx.compose.ui.layout.ContentScale.Fit
                                 )
                             }
@@ -228,19 +236,48 @@ fun HomeTabContent(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                val subText = if (user.isAdmin()) "Administrator Portal" else "${user?.classLevel ?: "Class 10"} • CBSE / State"
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = Color.White.copy(alpha = 0.18f),
-                                    modifier = Modifier.padding(top = 3.dp)
-                                ) {
-                                    Text(
-                                        text = subText,
-                                        color = Color.White,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
+                                val subText = if (user.isAdmin()) "Administrator Portal" else "$activeClassLabel • CBSE / State"
+                                Box {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = Color.White.copy(alpha = 0.18f),
+                                        modifier = Modifier
+                                            .padding(top = 3.dp)
+                                            .then(if (isGuest) Modifier.clickable { showGuestClassMenu = true } else Modifier)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = subText,
+                                                color = Color.White,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            if (isGuest) {
+                                                Spacer(modifier = Modifier.width(2.dp))
+                                                Icon(Icons.Default.ArrowDropDown, contentDescription = "Select Class", tint = Color.White, modifier = Modifier.size(14.dp))
+                                            }
+                                        }
+                                    }
+                                    if (isGuest) {
+                                        val menuTextColor = MaterialTheme.colorScheme.onSurface
+                                        DropdownMenu(
+                                            expanded = showGuestClassMenu,
+                                            onDismissRequest = { showGuestClassMenu = false }
+                                        ) {
+                                            AppConstants.ALL_CLASSES.forEach { cls ->
+                                                DropdownMenuItem(
+                                                    text = { Text(cls, color = menuTextColor) },
+                                                    onClick = {
+                                                        viewModel.setGuestSelectedClass(cls)
+                                                        showGuestClassMenu = false
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -280,7 +317,10 @@ fun HomeTabContent(
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    // Daily Study Streak & Goal Tracker Card
+                    // Real Academic Goal / Guest Preview Card (never shows fake XP/streaks to real students)
+                    val attemptedQuizCount = remember(quizzes) { quizzes.count { it.attempted } }
+                    val totalQuizCount = quizzes.size
+                    val pendingHomeworkCount = remember(homeworkList) { homeworkList.count { !it.isDownloaded } }
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
@@ -298,10 +338,19 @@ fun HomeTabContent(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("🔥", fontSize = 20.sp)
+                                    Icon(
+                                        imageVector = if (isGuest) Icons.Default.Explore else Icons.Default.AutoGraph,
+                                        contentDescription = null,
+                                        tint = BrandAccentDarkMode,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = "5-Day Learning Streak!",
+                                        text = when {
+                                            isGuest -> "Sample Preview • $guestSelectedClass"
+                                            user.isAdmin() -> "Institution Control Center"
+                                            else -> "Your Study Progress"
+                                        },
                                         color = Color.White,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
@@ -309,21 +358,19 @@ fun HomeTabContent(
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
-                                    color = BrandAccent
+                                    color = BrandAccentDarkMode
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
+                                    Text(
+                                        text = when {
+                                            isGuest -> "Guest Mode"
+                                            user.isAdmin() -> "$totalStudentsCount Students"
+                                            else -> "$attemptedQuizCount Quizzes"
+                                        },
+                                        color = Color(0xFF0F172A),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 11.sp,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    ) {
-                                        Text("⚡", fontSize = 10.sp)
-                                        Spacer(modifier = Modifier.width(3.dp))
-                                        Text(
-                                            text = "350 XP",
-                                            color = Color(0xFF0F172A),
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 11.sp
-                                        )
-                                    }
+                                    )
                                 }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
@@ -333,17 +380,27 @@ fun HomeTabContent(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "Today's goal: 2 of 3 tasks completed",
+                                    text = when {
+                                        isGuest -> "Explore practice quizzes & library resources"
+                                        user.isAdmin() -> "$pendingApprovalsCount pending approvals • $totalDoubtTicketsCount open doubts"
+                                        totalQuizCount > 0 || pendingHomeworkCount > 0 ->
+                                            "$pendingHomeworkCount homework tasks • $totalQuizCount active quizzes"
+                                        else -> "Ready for a quick practice quiz?"
+                                    },
                                     color = Color.White.copy(alpha = 0.90f),
-                                    fontSize = 11.sp
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.weight(1f)
                                 )
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
                                     color = Color.White,
-                                    modifier = Modifier.clickable { onNavigateToQuiz() }
+                                    modifier = Modifier.clickable {
+                                        if (user.isAdmin()) onNavigateToAdminQuizzes() else onNavigateToQuiz()
+                                    }
                                 ) {
                                     Text(
-                                        text = "Continue →",
+                                        text = if (user.isAdmin()) "Manage →" else "Practice →",
                                         color = BrandCrimson,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 11.sp,
@@ -360,13 +417,14 @@ fun HomeTabContent(
 
             // Sync Error Banner
             if (syncState is SyncState.Error) {
+                val errColors = semanticSurfaceColors(SemanticTone.ERROR)
                 Surface(
-                    color = Color(0xFFFEE2E2),
+                    color = errColors.container,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp),
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFFFCA5A5))
+                    border = BorderStroke(1.dp, errColors.border)
                 ) {
                     Row(
                         modifier = Modifier
@@ -375,32 +433,33 @@ fun HomeTabContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Warning, contentDescription = null, tint = StatusError, modifier = Modifier.size(16.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Default.Warning, contentDescription = null, tint = errColors.content, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = (syncState as SyncState.Error).message,
                                 fontSize = 11.sp,
-                                color = Color(0xFF991B1B)
+                                color = errColors.content
                             )
                         }
                         TextButton(
                             onClick = { viewModel.syncAll() },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                         ) {
-                            Text("Retry", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = StatusError)
+                            Text("Retry", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = errColors.content)
                         }
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
-            // Urgent Faculty Notice Banner
-            if (showNoticeBanner) {
+            // Urgent Faculty Notice Banner (only shown if published or in Guest Sample Preview)
+            val hasCustomNotice = noticeTitle.isNotBlank() || noticeBody.isNotBlank()
+            if (showNoticeBanner && (hasCustomNotice || isGuest)) {
                 FacultyNoticeBanner(
-                    title = noticeTitle,
-                    body = noticeBody,
-                    note = noticeNote,
+                    title = if (hasCustomNotice) noticeTitle else "Sample Preview: Faculty Notice",
+                    body = if (hasCustomNotice) noticeBody else "Scheduled announcements and revision reminders from your teachers appear here.",
+                    note = if (hasCustomNotice) noticeNote else "",
                     isAdmin = user.isAdmin(),
                     onDismiss = {
                         showNoticeBanner = false
@@ -413,25 +472,27 @@ fun HomeTabContent(
 
             // Version Update Grace Period Banner
             if (versionInfo.status == DashboardViewModel.ForceUpdateStatus.GRACE_PERIOD_ACTIVE) {
+                val warnColors = semanticSurfaceColors(SemanticTone.WARNING)
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 4.dp),
                     shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFFFFFBEB),
-                    border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                    color = warnColors.container,
+                    border = BorderStroke(1.dp, warnColors.border)
                 ) {
                     Row(
                         modifier = Modifier.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = BrandAccent)
+                        Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = warnColors.content)
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("New Version Available (${versionInfo.latestVersionName})", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF92400E))
-                            Text("Update within ${versionInfo.daysRemainingInGrace} days.", fontSize = 11.sp, color = Color(0xFF78350F))
+                            Text("New Version Available (${versionInfo.latestVersionName})", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = warnColors.content)
+                            Text("Update within ${versionInfo.daysRemainingInGrace} days.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Button(
+                        AppPrimaryButton(
+                            text = "Update",
                             onClick = {
                                 try {
                                     val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, "market://details?id=com.sparkingpathshala.app".toUri())
@@ -440,75 +501,66 @@ fun HomeTabContent(
                                     val webIntent = android.content.Intent(android.content.Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=com.sparkingpathshala.app".toUri())
                                     context.startActivity(webIntent)
                                 }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = BrandAccent),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("Update", fontSize = 11.sp, color = Color.White)
-                        }
+                            }
+                        )
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
-            // Today's Live Class / Batch Highlight Card
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                shadowElevation = 1.dp
-            ) {
-                Row(
+            // Sample Preview Highlight Card (Guest Mode only — never shown as fake live schedule to real students)
+            if (isGuest) {
+                val primaryTone = semanticSurfaceColors(SemanticTone.PRIMARY)
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(horizontal = 20.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shadowElevation = 1.dp
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
-                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("🔴", fontSize = 16.sp)
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("LIVE CLASS TODAY", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = StatusError)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("• 4:30 PM", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Text(
-                                text = "Electrochemistry: Nernst Equation",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text("By Prof. Verma • Chemistry", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                    Button(
-                        onClick = onNavigateToOnDemand,
-                        colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Join", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .background(primaryTone.container, CircleShape)
+                                    .border(1.dp, primaryTone.border, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.School, contentDescription = null, tint = primaryTone.content, modifier = Modifier.size(20.dp))
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                AppStatusBadge(text = "SAMPLE PREVIEW", tone = SemanticTone.WARNING)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Ask Doubts & Class Support",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text("Connect with faculty on $guestSelectedClass topics", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        AppPrimaryButton(
+                            text = "Explore",
+                            onClick = onNavigateToQuiz
+                        )
                     }
                 }
+                Spacer(modifier = Modifier.height(18.dp))
             }
-
-            Spacer(modifier = Modifier.height(18.dp))
 
             // Quick Actions Hub
             Row(
@@ -547,16 +599,20 @@ fun HomeTabContent(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     if (user.isAdmin()) {
-                        val adminShortcuts = remember(isBillingAdmin) {
+                        val successColors = semanticSurfaceColors(SemanticTone.SUCCESS)
+                        val warnColors = semanticSurfaceColors(SemanticTone.WARNING)
+                        val primaryColors = semanticSurfaceColors(SemanticTone.PRIMARY)
+                        val infoColors = semanticSurfaceColors(SemanticTone.INFO)
+                        val adminShortcuts = remember(isBillingAdmin, successColors, warnColors, primaryColors, infoColors) {
                             buildList {
-                                add(Triple("Attendance", Icons.Default.CheckCircle, StatusSuccessBg to StatusSuccess to { onNavigateToAdminRecords(0) }))
-                                add(Triple("Test Results", Icons.AutoMirrored.Filled.FactCheck, BrandAccentBg to BrandAccent to { onNavigateToAdminRecords(1) }))
+                                add(Triple("Attendance", Icons.Default.CheckCircle, (successColors.container to successColors.content) to { onNavigateToAdminRecords(0) }))
+                                add(Triple("Test Results", Icons.AutoMirrored.Filled.FactCheck, (warnColors.container to warnColors.content) to { onNavigateToAdminRecords(1) }))
                                 if (isBillingAdmin) {
-                                    add(Triple("Fee Ledger", Icons.Default.Payments, BrandPrimaryContainer to BrandPrimary to { onNavigateToAdminRecords(2) }))
+                                    add(Triple("Fee Ledger", Icons.Default.Payments, (primaryColors.container to primaryColors.content) to { onNavigateToAdminRecords(2) }))
                                 }
-                                add(Triple("Students", Icons.Default.People, AccentIndigoBg to AccentIndigo to onNavigateToAdminStudents))
-                                add(Triple("Upload Notes", Icons.Default.CloudUpload, Color(0xFFF0FDF4) to Color(0xFF16A34A) to onNavigateToAdminStudyMaterial))
-                                add(Triple("Quiz Builder", Icons.AutoMirrored.Filled.Assignment, Color(0xFFFFF7ED) to Color(0xFFEA580C) to onNavigateToAdminQuizzes))
+                                add(Triple("Students", Icons.Default.People, (infoColors.container to infoColors.content) to onNavigateToAdminStudents))
+                                add(Triple("Upload Notes", Icons.Default.CloudUpload, (successColors.container to successColors.content) to onNavigateToAdminStudyMaterial))
+                                add(Triple("Quiz Builder", Icons.AutoMirrored.Filled.Assignment, (warnColors.container to warnColors.content) to onNavigateToAdminQuizzes))
                             }
                         }
                         adminShortcuts.chunked(3).forEachIndexed { idx, row ->
@@ -571,16 +627,20 @@ fun HomeTabContent(
                             }
                         }
                     } else {
+                        val successColors = semanticSurfaceColors(SemanticTone.SUCCESS)
+                        val warnColors = semanticSurfaceColors(SemanticTone.WARNING)
+                        val primaryColors = semanticSurfaceColors(SemanticTone.PRIMARY)
+                        val infoColors = semanticSurfaceColors(SemanticTone.INFO)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            ActionShortcutItem("Speed Quiz", Icons.Default.Extension, BrandAccentBg, BrandAccent, onNavigateToQuiz)
-                            ActionShortcutItem("Homework", Icons.AutoMirrored.Filled.Assignment, BrandPrimaryContainer, BrandPrimary, onNavigateToHomework)
-                            ActionShortcutItem("NCERT Notes", Icons.Default.Book, StatusSuccessBg, StatusSuccess, onNavigateToDownloads)
+                            ActionShortcutItem("Speed Quiz", Icons.Default.Extension, warnColors.container, warnColors.content, onNavigateToQuiz)
+                            ActionShortcutItem("Homework", Icons.AutoMirrored.Filled.Assignment, primaryColors.container, primaryColors.content, onNavigateToHomework)
+                            ActionShortcutItem("NCERT Notes", Icons.Default.Book, successColors.container, successColors.content, onNavigateToDownloads)
                         }
                         Spacer(modifier = Modifier.height(10.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            ActionShortcutItem("Ask Doubt", Icons.AutoMirrored.Filled.LiveHelp, Color(0xFFFDF2F8), Color(0xFFDB2777), onNavigateToOnDemand)
-                            ActionShortcutItem("Report Card", Icons.AutoMirrored.Filled.FactCheck, AccentIndigoBg, AccentIndigo, onNavigateToResults)
-                            ActionShortcutItem("Fee Receipts", Icons.Default.Payments, Color(0xFFF0FDF4), Color(0xFF16A34A), onNavigateToFees)
+                            ActionShortcutItem("Ask Doubt", Icons.AutoMirrored.Filled.LiveHelp, primaryColors.container, primaryColors.content, onNavigateToOnDemand)
+                            ActionShortcutItem("Report Card", Icons.AutoMirrored.Filled.FactCheck, infoColors.container, infoColors.content, onNavigateToResults)
+                            ActionShortcutItem("Fee Receipts", Icons.Default.Payments, successColors.container, successColors.content, onNavigateToFees)
                         }
                     }
                 }
@@ -610,23 +670,39 @@ fun HomeTabContent(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        val attendanceColors = semanticSurfaceColors(
+                            when {
+                                attendancePercentage == null -> SemanticTone.INFO
+                                attendancePercentage >= 75 -> SemanticTone.SUCCESS
+                                else -> SemanticTone.ERROR
+                            }
+                        )
                         StatCard(
                             title = "Attendance",
-                            value = "$attendancePercentage%",
+                            value = attendancePercentage?.let { "$it%" } ?: "—",
                             icon = Icons.Default.CalendarToday,
-                            iconColor = StatusSuccess,
+                            iconColor = attendanceColors.content,
                             onClick = onNavigateToAttendance,
                             modifier = Modifier.weight(1f)
                         ) {
-                            LinearProgressIndicator(
-                                progress = { attendancePercentage / 100f },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(5.dp)
-                                    .clip(RoundedCornerShape(3.dp)),
-                                color = StatusSuccess,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant
-                            )
+                            if (attendancePercentage == null) {
+                                Text(
+                                    text = "No logs yet",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    progress = { attendancePercentage / 100f },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(3.dp)),
+                                    color = attendanceColors.content,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                )
+                            }
                         }
 
                         val isDue = pendingFees > 0
@@ -634,23 +710,14 @@ fun HomeTabContent(
                             title = "Pending Fees",
                             value = "₹$pendingFees",
                             icon = Icons.Default.CurrencyRupee,
-                            iconColor = if (isDue) StatusError else StatusSuccess,
+                            iconColor = semanticSurfaceColors(if (isDue) SemanticTone.ERROR else SemanticTone.SUCCESS).content,
                             onClick = onNavigateToFees,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (isDue) Color(0xFFFEE2E2) else StatusSuccessBg,
-                                border = BorderStroke(1.dp, if (isDue) Color(0xFFFCA5A5) else Color(0xFFA7F3D0))
-                            ) {
-                                Text(
-                                    text = if (isDue) "PAY DUE" else "PAID IN FULL",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isDue) StatusError else StatusSuccess,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
+                            AppStatusBadge(
+                                text = if (isDue) "PAY DUE" else "PAID IN FULL",
+                                tone = if (isDue) SemanticTone.ERROR else SemanticTone.SUCCESS
+                            )
                         }
                     }
 
@@ -658,46 +725,47 @@ fun HomeTabContent(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        val primaryContent = MaterialTheme.colorScheme.primary
                         StatCard(
                             title = "Average Mark",
-                            value = "$averageScore%",
+                            value = averageScore?.let { "$it%" } ?: "—",
                             icon = Icons.Default.Assessment,
-                            iconColor = BrandPrimary,
+                            iconColor = primaryContent,
                             onClick = onNavigateToResults,
                             modifier = Modifier.weight(1f)
                         ) {
-                            LinearProgressIndicator(
-                                progress = { averageScore / 100f },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(5.dp)
-                                    .clip(RoundedCornerShape(3.dp)),
-                                color = BrandPrimary,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant
-                            )
+                            if (averageScore == null) {
+                                Text(
+                                    text = "No scores yet",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    progress = { averageScore / 100f },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(3.dp)),
+                                    color = primaryContent,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                )
+                            }
                         }
 
                         StatCard(
                             title = "Offline Notes",
                             value = "$downloadedCount Files",
                             icon = Icons.Default.FileDownload,
-                            iconColor = AccentIndigo,
+                            iconColor = semanticSurfaceColors(SemanticTone.INFO).content,
                             onClick = onNavigateToDownloads,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = AccentIndigoBg,
-                                border = BorderStroke(1.dp, Color(0xFFC7D2FE))
-                            ) {
-                                Text(
-                                    text = "OFFLINE READY",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AccentIndigo,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
+                            AppStatusBadge(
+                                text = if (downloadedCount > 0) "OFFLINE READY" else "NO FILES YET",
+                                tone = SemanticTone.INFO
+                            )
                         }
                     }
                 }
@@ -766,121 +834,116 @@ fun HomeTabContent(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            // Real Subject Performance Cards (derived from student's actual test results; Sample Preview in Guest Mode only)
+            val subjectSummaries = remember(results) {
+                results.filter { it.maxMarks > 0 }
+                    .groupBy { it.subject.ifBlank { "General" } }
+                    .mapValues { (_, list) ->
+                        val avg = (list.sumOf { it.marksObtained / it.maxMarks } / list.size * 100).toInt().coerceIn(0, 100)
+                        avg to list.size
+                    }
+            }
+            if (isGuest || subjectSummaries.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(20.dp))
 
-            // Subject Curriculum Cards (Horizontal Swipeable Row)
-            Text(
-                text = "Academic Subjects & Syllabus",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 20.dp)
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                Row(
                     modifier = Modifier
-                        .width(170.dp)
-                        .clickable { onNavigateToQuiz() }
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text("📐", fontSize = 24.sp)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("Mathematics", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
-                        Text("Quadratic Eqns", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
-                        Spacer(modifier = Modifier.height(12.dp))
-                        LinearProgressIndicator(
-                            progress = { 0.75f },
-                            color = BrandPrimary,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text("9/12 Chapters • 75%", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (isGuest) "Subjects Overview" else "Subject Performance",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (isGuest) {
+                        AppStatusBadge(text = "SAMPLE PREVIEW", tone = SemanticTone.WARNING)
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier
-                        .width(170.dp)
-                        .clickable { onNavigateToQuiz() }
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text("⚡", fontSize = 24.sp)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("Physics", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
-                        Text("Electricity & Optics", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
-                        Spacer(modifier = Modifier.height(12.dp))
-                        LinearProgressIndicator(
-                            progress = { 0.60f },
-                            color = BrandAccent,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text("6/10 Chapters • 60%", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                    }
-                }
+                Spacer(modifier = Modifier.height(10.dp))
 
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                Row(
                     modifier = Modifier
-                        .width(170.dp)
-                        .clickable { onNavigateToQuiz() }
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text("🧪", fontSize = 24.sp)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("Chemistry", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
-                        Text("Carbon Compounds", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
-                        Spacer(modifier = Modifier.height(12.dp))
-                        LinearProgressIndicator(
-                            progress = { 0.85f },
-                            color = StatusSuccess,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text("11/13 Chapters • 85%", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                    if (isGuest) {
+                        listOf(
+                            Triple("Mathematics", "Practice MCQs", 0.75f),
+                            Triple("Physics", "Core Concepts", 0.60f),
+                            Triple("Chemistry", "NCERT Drills", 0.85f)
+                        ).forEach { (subj, subtitle, progress) ->
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier
+                                    .width(170.dp)
+                                    .clickable { onNavigateToQuiz() }
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text(subj, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    LinearProgressIndicator(
+                                        progress = { progress },
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(4.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        subjectSummaries.forEach { (subj, stats) ->
+                            val (avgPct, testCount) = stats
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier
+                                    .width(170.dp)
+                                    .clickable { onNavigateToResults() }
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text(subj, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("$testCount ${if (testCount == 1) "test" else "tests"} • $avgPct%", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    LinearProgressIndicator(
+                                        progress = { avgPct / 100f },
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(4.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Question of the Day / Daily Practice Problem (DPP)
+            // Daily Practice Quiz Prompt
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 shadowElevation = 1.dp
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -889,40 +952,35 @@ fun HomeTabContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("🎯", fontSize = 16.sp)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("DAILY PRACTICE PROBLEM", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = BrandPrimaryContainer,
-                            border = BorderStroke(1.dp, Color(0xFFBFDBFE))
-                        ) {
-                            Text("+50 Streak XP", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = BrandPrimary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
-                        }
+                        Text(
+                            text = "QUICK PRACTICE CHALLENGE",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        AppStatusBadge(
+                            text = if (isGuest) "SAMPLE PREVIEW" else activeClassLabel.uppercase(),
+                            tone = SemanticTone.PRIMARY
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = "If a wire of resistance R is melted and recast to half of its length, what is the new resistance of the wire?",
+                        text = "Sharpen your concepts with a quick class-level MCQ drill in the Quiz Arena.",
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
                         lineHeight = 18.sp
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    Button(
+                    AppPrimaryButton(
+                        text = "Start Practice Quiz →",
                         onClick = onNavigateToQuiz,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Solve Challenge in Practice Quiz →", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White)
-                    }
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
 

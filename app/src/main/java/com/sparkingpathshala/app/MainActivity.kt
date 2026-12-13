@@ -7,28 +7,27 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -52,8 +51,7 @@ import com.sparkingpathshala.app.ui.navigation.NotificationNavigationTarget
 import com.sparkingpathshala.app.ui.navigation.Screen
 import com.sparkingpathshala.app.ui.ondemand.OnDemandScreen
 import com.sparkingpathshala.app.ui.results.ResultsScreen
-import com.sparkingpathshala.app.ui.theme.BrandPrimary
-import com.sparkingpathshala.app.ui.theme.LocalThemeIsDark
+import com.sparkingpathshala.app.ui.splash.SparkingSplashScreen
 import com.sparkingpathshala.app.ui.theme.SparkingPathshalaTheme
 import com.sparkingpathshala.app.ui.theme.ThemeMode
 import com.sparkingpathshala.app.ui.profile.ProfileScreen
@@ -81,7 +79,9 @@ class MainActivity : ComponentActivity() {
         // Android 15+ edge-to-edge configuration
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= 35) {
-            window.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
         }
         // Hand off OS splash immediately on frame 1 to display the Compose animated splash screen
         splashScreen.setKeepOnScreenCondition { false }
@@ -111,12 +111,23 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            SparkingPathshalaTheme(darkTheme = darkTheme) {
+            var currentTab by remember { mutableStateOf(BottomBarScreen.HOME) }
+            var isDrawerOpen by remember { mutableStateOf(false) }
+            val navController = rememberNavController()
+            val navBackStackEntry by navController.currentBackStackEntryAsState()
+            val activeRoute = navBackStackEntry?.destination?.route
+            val useLightStatusBarIcons = darkTheme || (
+                activeRoute == Screen.Dashboard.route && (currentTab == BottomBarScreen.HOME || isDrawerOpen)
+            )
+
+            SparkingPathshalaTheme(
+                darkTheme = darkTheme,
+                useLightStatusBarIcons = useLightStatusBarIcons
+            ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    val navController = rememberNavController()
                     val context = androidx.compose.ui.platform.LocalContext.current
                     val initialHasUser = remember { prefs.getBoolean("is_logged_in", false) }
 
@@ -129,9 +140,6 @@ class MainActivity : ComponentActivity() {
                     val authViewModel: AuthViewModel = viewModel(factory = factory)
                     val dashboardViewModel: DashboardViewModel = viewModel(factory = factory)
                     val currentUser by authViewModel.currentUser.collectAsState()
-                    var currentTab by remember { mutableStateOf(BottomBarScreen.HOME) }
-                    val navBackStackEntry by navController.currentBackStackEntryAsState()
-                    val activeRoute = navBackStackEntry?.destination?.route
 
                     // Screenshot / screen capture & Android 14+ accessibility scraping guard
                     LaunchedEffect(activeRoute, currentTab, currentUser?.role) {
@@ -261,7 +269,18 @@ class MainActivity : ComponentActivity() {
                                 onNavigateToAdminStudyMaterial = { navController.navigate(Screen.AdminStudyMaterial.route) },
                                 onNavigateToAdminApprovals = { navController.navigate(Screen.AdminApprovals.route) },
                                 onNavigateToAdminStudents = { navController.navigate(Screen.AdminStudents.route) },
-                                onNavigateToAdminEnquiries = { navController.navigate(Screen.AdminEnquiries.route) }
+                                onNavigateToAdminEnquiries = { navController.navigate(Screen.AdminEnquiries.route) },
+                                onDrawerStateChanged = { isDrawerOpen = it },
+                                onNavigateToLogin = {
+                                    authViewModel.logout {
+                                        navController.navigate(Screen.Login.route) { popUpTo(0) { inclusive = true } }
+                                    }
+                                },
+                                onNavigateToSignup = {
+                                    authViewModel.logout {
+                                        navController.navigate(Screen.Signup.route) { popUpTo(0) { inclusive = true } }
+                                    }
+                                }
                             ) { paddingValues, onOpenDrawer ->
                                 AnimatedContent(
                                     targetState = currentTab,
@@ -308,6 +327,7 @@ class MainActivity : ComponentActivity() {
                                         BottomBarScreen.HOMEWORK -> HomeworkScreen(
                                             viewModel = dashboardViewModel,
                                             paddingValues = paddingValues,
+                                            onOpenDrawer = onOpenDrawer,
                                             onNavigateBack = { currentTab = BottomBarScreen.HOME },
                                             onNavigateToLogin = {
                                                 authViewModel.logout {
@@ -340,6 +360,7 @@ class MainActivity : ComponentActivity() {
                                         BottomBarScreen.QUIZ -> QuizListScreen(
                                             viewModel = dashboardViewModel,
                                             paddingValues = paddingValues,
+                                            onOpenDrawer = onOpenDrawer,
                                             onNavigateToPlayQuiz = { quizId -> navController.navigate(Screen.QuizPlay.createRoute(quizId)) },
                                             onNavigateToAdminQuizzes = { navController.navigate(Screen.AdminQuizzes.route) },
                                             onBack = { currentTab = BottomBarScreen.HOME }
@@ -676,200 +697,6 @@ class MainActivity : ComponentActivity() {
 }
 }
 
-@Composable
-fun SparkingSplashScreen(modifier: Modifier = Modifier) {
-    val infiniteTransition = rememberInfiniteTransition(label = "SplashHalo")
-    val haloPulse by infiniteTransition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.25f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "HaloScale"
-    )
-    val haloAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "HaloAlpha"
-    )
-
-    var startAnimation by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        startAnimation = true
-    }
-
-    val logoScale by animateFloatAsState(
-        targetValue = if (startAnimation) 1f else 0.6f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
-        label = "LogoScale"
-    )
-    val logoAlpha by animateFloatAsState(
-        targetValue = if (startAnimation) 1f else 0f,
-        animationSpec = tween(durationMillis = 400),
-        label = "LogoAlpha"
-    )
-
-    val contentAlpha by animateFloatAsState(
-        targetValue = if (startAnimation) 1f else 0f,
-        animationSpec = tween(durationMillis = 500, delayMillis = 150),
-        label = "ContentAlpha"
-    )
-
-    val isDark = LocalThemeIsDark.current
-    val backgroundBrush = if (isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFF090D16),
-                Color(0xFF0F172A),
-                Color(0xFF111827)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFFFFFFFF),
-                Color(0xFFF8FAFC),
-                Color(0xFFF1F5F9)
-            )
-        )
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(backgroundBrush),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 32.dp)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.size(160.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(140.dp)
-                        .graphicsLayer {
-                            scaleX = haloPulse
-                            scaleY = haloPulse
-                            alpha = haloAlpha
-                        }
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(BrandPrimary.copy(alpha = 0.40f), Color.Transparent)
-                            ),
-                            shape = CircleShape
-                        )
-                )
-
-                Surface(
-                    modifier = Modifier
-                        .size(108.dp)
-                        .graphicsLayer {
-                            scaleX = logoScale
-                            scaleY = logoScale
-                            alpha = logoAlpha
-                        },
-                    shape = RoundedCornerShape(26.dp),
-                    color = Color.White,
-                    shadowElevation = 8.dp,
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.5.dp,
-                        Brush.linearGradient(
-                            listOf(
-                                BrandPrimary.copy(alpha = 0.35f),
-                                Color(0xFFF59E0B).copy(alpha = 0.30f)
-                            )
-                        )
-                    )
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(14.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.brand_logo),
-                            contentDescription = "Sparking Pathshala Logo",
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(26.dp))
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.graphicsLayer { alpha = contentAlpha }
-            ) {
-                Text(
-                    text = "Sparking Pathshala",
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    letterSpacing = 0.3.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = BrandPrimary.copy(alpha = 0.08f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, BrandPrimary.copy(alpha = 0.15f))
-                ) {
-                    Text(
-                        text = "Igniting Minds • Empowering Future",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(40.dp))
-
-                Box(
-                    modifier = Modifier
-                        .width(112.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(MaterialTheme.colorScheme.outline)
-                ) {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.outline
-                    )
-                }
-            }
-        }
-
-        Text(
-            text = "Excellence in Learning",
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 36.dp)
-        )
-    }
-}
 
 
 

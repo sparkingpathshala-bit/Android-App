@@ -47,6 +47,7 @@ internal class CountingSyncRepository(
         override suspend fun sendGuardianOtp(parentsMobile: String, studentEmail: String): Result<String> = Result.success("sent")
         override suspend fun verifyGuardianOtp(parentsMobile: String, otp: String): Result<String> = Result.success("tok")
         override suspend fun logout() { userFlow.value = null }
+        override suspend fun forgotPassword(email: String): Result<String> = Result.success("Password reset link sent.")
         override suspend fun deleteAccount(): Result<Unit> = Result.success(Unit)
         override suspend fun updatePassword(current: String, new: String): Result<Unit> = Result.success(Unit)
 

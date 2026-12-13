@@ -9,7 +9,6 @@ import com.sparkingpathshala.app.security.PlayIntegrityManager
 import com.sparkingpathshala.app.security.SecurityUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import okhttp3.Cache
 import okhttp3.ConnectionPool
 import okhttp3.ConnectionSpec
@@ -81,7 +80,7 @@ object NetworkClientFactory {
         val request = chain.request()
         val response = chain.proceed(request)
 
-        if (response.code == 429) {
+        if (response.code == 429 && BuildConfig.DEBUG) {
             runCatching {
                 android.util.Log.w("HttpRateLimit", "HTTP 429 Too Many Requests on ${request.url.encodedPath}")
             }
@@ -94,8 +93,10 @@ object NetworkClientFactory {
             val isOptionalFeatureEndpoint = path.contains("api/student/quiz/active") ||
                 path.contains("api/library/resources/premium-material")
 
-            runCatching {
-                android.util.Log.w("Auth401", "HTTP 401 on $path (hasAuth=$hasAuth, optional=$isOptionalFeatureEndpoint)")
+            if (BuildConfig.DEBUG) {
+                runCatching {
+                    android.util.Log.w("Auth401", "HTTP 401 on $path (hasAuth=$hasAuth, optional=$isOptionalFeatureEndpoint)")
+                }
             }
 
             if (hasAuth && !isAuthEndpoint && !isOptionalFeatureEndpoint) {
@@ -169,14 +170,12 @@ object NetworkClientFactory {
             val request = chain.request()
             val path = request.url.encodedPath
             if (PlayIntegrityManager.isSensitiveEndpoint(request.method, path)) {
-                val attestation = runBlocking {
-                    PlayIntegrityManager.attestAction(
-                        context = application,
-                        action = request.method,
-                        subjectId = path,
-                        payloadRef = (request.body?.contentLength() ?: 0L).toString()
-                    )
-                }
+                val attestation = PlayIntegrityManager.attestActionBlocking(
+                    context = application,
+                    action = request.method,
+                    subjectId = path,
+                    payloadRef = (request.body?.contentLength() ?: 0L).toString()
+                )
                 val builder = request.newBuilder()
                 when (attestation) {
                     is PlayIntegrityManager.AttestationResult.Token -> {

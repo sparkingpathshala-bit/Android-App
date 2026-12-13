@@ -275,6 +275,21 @@ object SecurityUtils {
         return cleanName.replace("[^a-zA-Z0-9._-]".toRegex(), "_")
     }
 
+    /**
+     * Escapes a CSV cell according to RFC 4180 and neutralizes spreadsheet formula injection
+     * (cells starting with `=`, `+`, `-`, `@`, tab, or CR are prefixed with `'`).
+     */
+    fun escapeCsvCell(raw: String?): String {
+        val value = raw.orEmpty()
+        val formulaSafe = if (value.isNotEmpty() && value[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) {
+            "'$value"
+        } else {
+            value
+        }
+        val escaped = formulaSafe.replace("\"", "\"\"")
+        return "\"$escaped\""
+    }
+
     // --- Standard Indian Timezone (Asia/Kolkata) Formatters ---
 
     val IST_TIMEZONE: java.util.TimeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata")

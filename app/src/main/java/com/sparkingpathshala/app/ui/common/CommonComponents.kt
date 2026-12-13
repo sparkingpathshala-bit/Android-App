@@ -1,10 +1,16 @@
 package com.sparkingpathshala.app.ui.common
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -13,11 +19,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sparkingpathshala.app.ui.theme.AppDangerButton
+import com.sparkingpathshala.app.ui.theme.AppPrimaryButton
+import com.sparkingpathshala.app.ui.theme.LocalThemeIsDark
+import com.sparkingpathshala.app.ui.theme.SemanticTone
 import com.sparkingpathshala.app.ui.theme.SparkingIconBox
+import com.sparkingpathshala.app.ui.theme.semanticSurfaceColors
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.DeleteForever
 
 /**
  * Standard confirmation dialog for logging out.
@@ -62,16 +73,13 @@ fun LogoutConfirmationDialog(
             )
         },
         confirmButton = {
-            Button(
+            AppDangerButton(
+                text = "Log Out",
                 onClick = {
                     onDismiss()
                     onConfirm()
-                },
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-            ) {
-                Text("Log Out", fontWeight = FontWeight.Bold, color = Color.White)
-            }
+                }
+            )
         },
         dismissButton = {
             TextButton(
@@ -127,16 +135,13 @@ fun DeleteAccountConfirmationDialog(
             )
         },
         confirmButton = {
-            Button(
+            AppDangerButton(
+                text = "Delete Permanently",
                 onClick = {
                     onDismiss()
                     onConfirm()
-                },
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-            ) {
-                Text("Delete permanently", fontWeight = FontWeight.Bold, color = Color.White)
-            }
+                }
+            )
         },
         dismissButton = {
             TextButton(onClick = onDismiss, shape = RoundedCornerShape(12.dp)) {
@@ -204,13 +209,242 @@ fun EmptyStateView(
         }
         if (!actionLabel.isNullOrBlank() && finalAction != null) {
             Spacer(modifier = Modifier.height(16.dp))
-            Button(
-                onClick = finalAction,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-            ) {
-                Text(actionLabel, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            AppPrimaryButton(
+                text = actionLabel,
+                onClick = finalAction
+            )
+        }
+    }
+}
+
+@Composable
+fun AppEmptyState(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    icon: ImageVector = Icons.Default.Inbox,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    EmptyStateView(
+        title = title,
+        modifier = modifier,
+        subtitle = subtitle,
+        icon = icon,
+        actionLabel = actionLabel,
+        onAction = onAction
+    )
+}
+
+/**
+ * Unified surface TopAppBar with subtle bottom hairline (used on all non-Home/Drawer screens).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppTopBar(
+    title: String,
+    subtitle: String? = null,
+    onNavigationClick: (() -> Unit)? = null,
+    isDrawerMenu: Boolean = false,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    val isDark = LocalThemeIsDark.current
+    val containerColor = if (isDark) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surface
+    Column(modifier = Modifier.fillMaxWidth()) {
+        TopAppBar(
+            title = {
+                Column {
+                    Text(
+                        text = title,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            },
+            navigationIcon = {
+                if (onNavigationClick != null) {
+                    IconButton(onClick = onNavigationClick) {
+                        Icon(
+                            imageVector = if (isDrawerMenu) Icons.Default.Menu else Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = if (isDrawerMenu) "Open menu" else "Back",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            },
+            actions = actions,
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = containerColor,
+                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                actionIconContentColor = MaterialTheme.colorScheme.onSurface
+            )
+        )
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+        )
+    }
+}
+
+/**
+ * Standardized single-line 52.dp search field with consistent Dark/Light contrast.
+ */
+@Composable
+fun AppSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = {
+            Text(
+                text = placeholder,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = "Search",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        trailingIcon = {
+            if (value.isNotEmpty()) {
+                IconButton(onClick = { onValueChange("") }) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Clear",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
+        },
+        singleLine = true,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+            cursorColor = MaterialTheme.colorScheme.primary
+        )
+    )
+}
+
+/**
+ * Unified filter chip using PrimaryContainer + BrandPrimary stroke when selected,
+ * and SurfaceCard + SurfaceBorder when unselected.
+ */
+@Composable
+fun AppFilterChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val container = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+    val borderColor = if (selected) primary else MaterialTheme.colorScheme.outline
+    val contentColor = if (selected) primary else MaterialTheme.colorScheme.onSurfaceVariant
+
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+        label = {
+            Text(
+                text = label,
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        leadingIcon = if (leadingIcon != null) {
+            {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = contentColor
+                )
+            }
+        } else null,
+        shape = RoundedCornerShape(10.dp),
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = container,
+            selectedLabelColor = contentColor,
+            selectedLeadingIconColor = contentColor,
+            containerColor = container,
+            labelColor = contentColor,
+            iconColor = contentColor
+        ),
+        border = BorderStroke(1.dp, borderColor)
+    )
+}
+
+/**
+ * Semantic status pill that automatically uses subtle tinted dark surfaces in Dark Mode.
+ */
+@Composable
+fun AppStatusBadge(
+    text: String,
+    tone: SemanticTone,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null
+) {
+    val colors = semanticSurfaceColors(tone)
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(8.dp),
+        color = colors.container,
+        border = BorderStroke(1.dp, colors.border)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = colors.content,
+                    modifier = Modifier.size(12.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+            }
+            Text(
+                text = text,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.content,
+                maxLines = 1
+            )
         }
     }
 }

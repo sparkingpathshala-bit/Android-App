@@ -8,22 +8,24 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
+import com.sparkingpathshala.app.ui.common.AppStatusBadge
+import com.sparkingpathshala.app.ui.common.AppTopBar
 import com.sparkingpathshala.app.ui.common.EmptyStateView
-import com.sparkingpathshala.app.ui.theme.BrandPrimary
+import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
+import com.sparkingpathshala.app.ui.theme.SemanticTone
 import com.sparkingpathshala.app.ui.theme.SparkingIconBox
+import com.sparkingpathshala.app.ui.theme.semanticSurfaceColors
+import com.sparkingpathshala.app.utils.DateUtils
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,6 +43,13 @@ fun ResultsScreen(
 
     var selectedMonth by remember { mutableStateOf("All Months") }
     var expandedMonth by remember { mutableStateOf(false) }
+    var sortOption by remember { mutableStateOf("Latest First") }
+    var expandedSort by remember { mutableStateOf(false) }
+    var displayedLimit by remember { mutableIntStateOf(15) }
+
+    LaunchedEffect(selectedMonth, sortOption) {
+        displayedLimit = 15
+    }
 
     val months = listOf(
         "All Months", "January", "February", "March", "April", "May",
@@ -48,43 +57,42 @@ fun ResultsScreen(
     )
 
     // Dynamic Overall calculations
-    val attendancePercentage = remember(attendance) {
+    val attendancePercentage: Int? = remember(attendance) {
         val totalDays = attendance.size
         val presentDays = attendance.count { it.isPresent }
-        if (totalDays > 0) (presentDays.toFloat() / totalDays * 100).toInt() else 0
+        if (totalDays > 0) (presentDays.toFloat() / totalDays * 100).toInt() else null
     }
 
-    val averageScore = remember(results) {
+    val averageScore: Int? = remember(results) {
         val validResults = results.filter { it.maxMarks > 0 }
         if (validResults.isNotEmpty()) {
             (validResults.sumOf { it.marksObtained / it.maxMarks } / validResults.size * 100).toInt()
-        } else 0
+        } else null
     }
 
-    val filteredResults = remember(results, selectedMonth) {
-        if (selectedMonth == "All Months") {
+    val filteredResults = remember(results, selectedMonth, sortOption) {
+        val byMonth = if (selectedMonth == "All Months") {
             results
         } else {
             val monthIndex = months.indexOf(selectedMonth)
             val monthStr = String.format(java.util.Locale.US, "-%02d-", monthIndex)
             results.filter { it.date.contains(monthStr) }
         }
+        when (sortOption) {
+            "Highest %" -> byMonth.sortedByDescending { if (it.maxMarks > 0) it.marksObtained / it.maxMarks else 0.0 }
+            "Subject A-Z" -> byMonth.sortedBy { it.subject.lowercase() }
+            else -> byMonth.sortedByDescending { it.date }
+        }
+    }
+    val paginatedResults = remember(filteredResults, displayedLimit) {
+        filteredResults.take(displayedLimit)
     }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Results & Performance", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = BrandPrimary,
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White
-                )
+            AppTopBar(
+                title = "Results & Performance",
+                onNavigationClick = onBack
             )
         }
     ) { paddingValues ->
@@ -92,11 +100,13 @@ fun ResultsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .padding(paddingValues)
+                .padding(paddingValues),
+            contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
+                    .widthIn(max = 600.dp)
                     .padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp)
@@ -117,29 +127,19 @@ fun ResultsScreen(
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Surface(
-                                shape = RoundedCornerShape(4.dp),
-                                color = Color(0xFFDCFCE7)
-                            ) {
-                                Text(
-                                    text = "ACTIVE",
-                                    fontSize = 10.sp,
-                                    color = Color(0xFF15803D),
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
+                            AppStatusBadge(text = "ACTIVE", tone = SemanticTone.SUCCESS)
                         }
                     }
                 }
 
                 // Overall Performance Card with side-by-side circular charts
                 item {
+                    val successColor = semanticSurfaceColors(SemanticTone.SUCCESS).content
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                     ) {
                         Column(
@@ -174,14 +174,14 @@ fun ResultsScreen(
                                         modifier = Modifier.size(80.dp)
                                     ) {
                                         CircularProgressIndicator(
-                                            progress = { attendancePercentage / 100f },
-                                            color = Color(0xFF10B981),
+                                            progress = { (attendancePercentage ?: 0) / 100f },
+                                            color = successColor,
                                             trackColor = MaterialTheme.colorScheme.surfaceVariant,
                                             strokeWidth = 7.dp,
                                             modifier = Modifier.fillMaxSize()
                                         )
                                         Text(
-                                            text = "$attendancePercentage%",
+                                            text = attendancePercentage?.let { "$it%" } ?: "—",
                                             color = MaterialTheme.colorScheme.onSurface,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 16.sp
@@ -207,14 +207,14 @@ fun ResultsScreen(
                                         modifier = Modifier.size(80.dp)
                                     ) {
                                         CircularProgressIndicator(
-                                            progress = { averageScore / 100f },
-                                            color = BrandPrimary,
+                                            progress = { (averageScore ?: 0) / 100f },
+                                            color = MaterialTheme.colorScheme.primary,
                                             trackColor = MaterialTheme.colorScheme.surfaceVariant,
                                             strokeWidth = 7.dp,
                                             modifier = Modifier.fillMaxSize()
                                         )
                                         Text(
-                                            text = "$averageScore%",
+                                            text = averageScore?.let { "$it%" } ?: "—",
                                             color = MaterialTheme.colorScheme.onSurface,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 16.sp
@@ -248,36 +248,69 @@ fun ResultsScreen(
                             color = MaterialTheme.colorScheme.onBackground
                         )
 
-                        // Dropdown filter box
-                        Box {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                                modifier = Modifier.clickable { expandedMonth = true }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                    modifier = Modifier.clickable { expandedSort = true }
                                 ) {
-                                    Text(text = selectedMonth, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = BrandPrimary, modifier = Modifier.size(16.dp))
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(text = sortOption, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                        Spacer(modifier = Modifier.width(2.dp))
+                                        Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = expandedSort,
+                                    onDismissRequest = { expandedSort = false }
+                                ) {
+                                    listOf("Latest First", "Highest %", "Subject A-Z").forEach { opt ->
+                                        DropdownMenuItem(
+                                            text = { Text(opt, color = MaterialTheme.colorScheme.onSurface) },
+                                            onClick = {
+                                                sortOption = opt
+                                                expandedSort = false
+                                            }
+                                        )
+                                    }
                                 }
                             }
+                            // Dropdown filter box
+                            Box {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                    modifier = Modifier.clickable { expandedMonth = true }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(text = selectedMonth, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                    }
+                                }
 
-                            DropdownMenu(
-                                expanded = expandedMonth,
-                                onDismissRequest = { expandedMonth = false }
-                            ) {
-                                months.forEach { m ->
-                                    DropdownMenuItem(
-                                        text = { Text(m) },
-                                        onClick = {
-                                            selectedMonth = m
-                                            expandedMonth = false
-                                        }
-                                    )
+                                DropdownMenu(
+                                    expanded = expandedMonth,
+                                    onDismissRequest = { expandedMonth = false }
+                                ) {
+                                    months.forEach { m ->
+                                        DropdownMenuItem(
+                                            text = { Text(m) },
+                                            onClick = {
+                                                selectedMonth = m
+                                                expandedMonth = false
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -297,7 +330,7 @@ fun ResultsScreen(
                         )
                     }
                 } else {
-                    items(filteredResults, key = { it.id }, contentType = { "result" }) { result ->
+                    items(paginatedResults, key = { it.id }, contentType = { "result" }) { result ->
                         val rawPercentage = (result.marksObtained / result.maxMarks * 100)
                         val percentageStr = if (rawPercentage % 1.0 == 0.0) rawPercentage.toInt().toString() else String.format(java.util.Locale.US, "%.1f", rawPercentage)
                         Card(
@@ -320,8 +353,8 @@ fun ResultsScreen(
                                 ) {
                                     SparkingIconBox(
                                         icon = Icons.Default.Assessment,
-                                        containerColor = BrandPrimary.copy(alpha = 0.1f),
-                                        iconTint = BrandPrimary,
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        iconTint = MaterialTheme.colorScheme.primary,
                                         boxSize = 40.dp,
                                         iconSize = 22.dp,
                                         cornerRadius = 12.dp
@@ -346,33 +379,34 @@ fun ResultsScreen(
                                 }
                                 
                                 Column(horizontalAlignment = Alignment.End) {
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = when {
-                                            rawPercentage >= 80 -> Color(0xFFDCFCE7)
-                                            rawPercentage >= 50 -> Color(0xFFFEF3C7)
-                                            else -> Color(0xFFFEE2E2)
-                                        }
-                                    ) {
-                                        Text(
-                                            text = "$percentageStr%",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            color = when {
-                                                rawPercentage >= 80 -> Color(0xFF15803D)
-                                                rawPercentage >= 50 -> Color(0xFFB45309)
-                                                else -> Color(0xFFB91C1C)
-                                            },
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                        )
+                                    val scoreTone = when {
+                                        rawPercentage >= 80 -> SemanticTone.SUCCESS
+                                        rawPercentage >= 50 -> SemanticTone.WARNING
+                                        else -> SemanticTone.ERROR
                                     }
+                                    AppStatusBadge(
+                                        text = "$percentageStr%",
+                                        tone = scoreTone
+                                    )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = result.date,
+                                        text = DateUtils.formatReadableDate(result.date, result.date),
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+                            }
+                        }
+                    }
+                    if (filteredResults.size > displayedLimit) {
+                        item {
+                            com.sparkingpathshala.app.ui.theme.AppPrimaryButton(
+                                onClick = { displayedLimit += 15 },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                Text("Load More (${filteredResults.size - displayedLimit} remaining)")
                             }
                         }
                     }

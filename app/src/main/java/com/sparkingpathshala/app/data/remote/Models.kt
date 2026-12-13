@@ -7,6 +7,14 @@ data class LoginRequest(
     @SerializedName("password") val password: String
 )
 
+data class ForgotPasswordRequest(
+    @SerializedName("email") val email: String
+)
+
+data class RefreshTokenRequest(
+    @SerializedName("refreshToken") val refreshToken: String
+)
+
 data class SignupRequest(
     @SerializedName("name") val name: String,
     @SerializedName("email") val email: String,

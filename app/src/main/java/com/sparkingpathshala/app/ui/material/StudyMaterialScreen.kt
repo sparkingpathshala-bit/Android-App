@@ -8,10 +8,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -28,15 +31,18 @@ import androidx.core.content.FileProvider
 import com.sparkingpathshala.app.data.local.StudyMaterialEntity
 import com.sparkingpathshala.app.data.local.isAdmin
 import com.sparkingpathshala.app.data.local.isGuest
+import com.sparkingpathshala.app.ui.common.AppFilterChip
+import com.sparkingpathshala.app.ui.common.AppSearchField
+import com.sparkingpathshala.app.ui.common.AppStatusBadge
+import com.sparkingpathshala.app.ui.common.AppTopBar
+import com.sparkingpathshala.app.ui.common.EmptyStateView
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
-import com.sparkingpathshala.app.ui.theme.AppCircleIconButton
 import com.sparkingpathshala.app.ui.theme.AppOutlinedButton
 import com.sparkingpathshala.app.ui.theme.AppPrimaryButton
-import com.sparkingpathshala.app.ui.theme.BrandAccent
-import com.sparkingpathshala.app.ui.theme.BrandGradient
 import com.sparkingpathshala.app.ui.theme.BrandPrimary
+import com.sparkingpathshala.app.ui.theme.SemanticTone
 import com.sparkingpathshala.app.ui.theme.SparkingIconBox
-import com.sparkingpathshala.app.ui.common.EmptyStateView
+import com.sparkingpathshala.app.ui.theme.semanticSurfaceColors
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -59,12 +65,21 @@ fun StudyMaterialScreen(
     }
     
     val user by viewModel.user.collectAsState()
+    val guestClass by viewModel.guestSelectedClass.collectAsState()
     val studentClass = user?.classLevel ?: "Class 10"
     val isAdmin = user.isAdmin()
     val isGuest = user.isGuest()
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(if (isPremiumOnly) "premium-material" else "All") }
-    var selectedClass by remember(studentClass, isAdmin, isGuest) { mutableStateOf(if (isAdmin || isGuest) "All" else studentClass) }
+    var selectedClass by remember(studentClass, isAdmin, isGuest, guestClass) {
+        mutableStateOf(
+            when {
+                isGuest -> guestClass
+                isAdmin -> "All"
+                else -> studentClass
+            }
+        )
+    }
     var selectedSubject by remember { mutableStateOf("All") }
     var selectedSortOption by remember { mutableStateOf("Latest") }
     var filterDownloadedOnly by remember { mutableStateOf(false) }
@@ -125,105 +140,54 @@ fun StudyMaterialScreen(
         filteredAndSortedMaterials.take(currentPage * pageSize)
     }
 
+    val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .padding(paddingValues)
+                .padding(
+                    start = paddingValues.calculateStartPadding(layoutDirection),
+                    end = paddingValues.calculateEndPadding(layoutDirection),
+                    bottom = paddingValues.calculateBottomPadding()
+                )
         ) {
-            // Banner Header
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(BrandGradient)
-                    .then(if (isPremiumOnly) Modifier.statusBarsPadding() else Modifier)
-                    .padding(vertical = 10.dp, horizontal = 16.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AppCircleIconButton(
-                            icon = if (isPremiumOnly) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Menu,
-                            contentDescription = if (isPremiumOnly) "Back" else "Menu",
-                            onClick = {
-                                if (isPremiumOnly) {
-                                    (onBack ?: onOpenDrawer)()
-                                } else {
-                                    onOpenDrawer()
-                                }
-                            }
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = if (isPremiumOnly) "Premium Study Hub" else "Digital Library",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            if (isPremiumOnly) {
-                                Text(
-                                    text = "Curated exclusive notes & modules",
-                                    fontSize = 11.sp,
-                                    color = Color.White.copy(alpha = 0.8f)
-                                )
-                            }
-                        }
+            AppTopBar(
+                title = if (isPremiumOnly) "Premium Study Hub" else "Digital Library",
+                subtitle = when {
+                    isPremiumOnly -> "Curated exclusive notes & modules"
+                    isAdmin -> "Admin View · All Classes"
+                    isGuest -> "Previewing $selectedClass"
+                    else -> "Curriculum resources · $studentClass"
+                },
+                isDrawerMenu = !isPremiumOnly,
+                onNavigationClick = {
+                    if (isPremiumOnly) {
+                        (onBack ?: onOpenDrawer)()
+                    } else {
+                        onOpenDrawer()
                     }
-
+                },
+                actions = {
                     if (isAdmin) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = BrandAccent
-                        ) {
-                            Text(
-                                text = "ADMIN",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.Black,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
+                        AppStatusBadge(
+                            text = "ADMIN",
+                            tone = SemanticTone.WARNING,
+                            modifier = Modifier.padding(end = 12.dp)
+                        )
                     }
                 }
-            }
+            )
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Search and Filter Bar Section
-            OutlinedTextField(
+            AppSearchField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
+                placeholder = "Search title, subject, notes...",
                 modifier = Modifier
                     .padding(horizontal = 16.dp)
-                    .fillMaxWidth(),
-                placeholder = { Text("Search title, subject, notes...", fontSize = 14.sp) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = Color.Gray) },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Default.Clear, contentDescription = "Clear", tint = Color.Gray)
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    focusedPlaceholderColor = Color.Gray,
-                    unfocusedPlaceholderColor = Color.Gray,
-                    focusedBorderColor = BrandAccent,
-                    unfocusedBorderColor = Color.LightGray.copy(alpha = 0.5f)
-                )
+                    .fillMaxWidth()
             )
             
             Spacer(modifier = Modifier.height(10.dp))
@@ -239,43 +203,20 @@ fun StudyMaterialScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Downloaded Toggle Chip
-                FilterChip(
+                AppFilterChip(
                     selected = filterDownloadedOnly,
                     onClick = { filterDownloadedOnly = !filterDownloadedOnly },
-                    label = { Text("Downloaded", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = if (filterDownloadedOnly) Icons.Default.CheckCircle else Icons.Default.CloudDownload,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = if (filterDownloadedOnly) Color.White else BrandPrimary
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = Color(0xFF2E7D32),
-                        selectedLabelColor = Color.White,
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    ),
-                    border = null
+                    label = "Downloaded",
+                    leadingIcon = if (filterDownloadedOnly) Icons.Default.CheckCircle else Icons.Default.CloudDownload
                 )
 
                 if (!isPremiumOnly) {
                     categories.forEachIndexed { index, name ->
                         val catId = categoryIds[index]
-                        val isSelected = selectedCategory == catId
-                        FilterChip(
-                            selected = isSelected,
+                        AppFilterChip(
+                            selected = selectedCategory == catId,
                             onClick = { selectedCategory = catId },
-                            label = { Text(name, fontSize = 12.sp, fontWeight = FontWeight.Medium) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = BrandPrimary,
-                                selectedLabelColor = Color.White,
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                            border = null
+                            label = name
                         )
                     }
                 }
@@ -342,9 +283,13 @@ fun StudyMaterialScreen(
                         ) {
                             classes.forEach { classLabel ->
                                 DropdownMenuItem(
-                                    text = { Text(classLabel, fontSize = 14.sp) },
+                                    text = { Text(classLabel, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface) },
                                     onClick = {
-                                        selectedClass = if (classLabel == "All Classes") "All" else classLabel
+                                        val next = if (classLabel == "All Classes") "All" else classLabel
+                                        selectedClass = next
+                                        if (isGuest && next != "All") {
+                                            viewModel.setGuestSelectedClass(next)
+                                        }
                                         classExpanded = false
                                     }
                                 )
@@ -378,7 +323,7 @@ fun StudyMaterialScreen(
                         subjects.forEach { sub ->
                             val displayLabel = if (sub == "All") "All Subjects" else sub
                             DropdownMenuItem(
-                                text = { Text(displayLabel, fontSize = 14.sp) },
+                                text = { Text(displayLabel, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface) },
                                 onClick = {
                                     selectedSubject = sub
                                     subjectExpanded = false
@@ -412,7 +357,7 @@ fun StudyMaterialScreen(
                     ) {
                         sortOptions.forEach { opt ->
                             DropdownMenuItem(
-                                text = { Text(opt, fontSize = 14.sp) },
+                                text = { Text(opt, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface) },
                                 onClick = {
                                     selectedSortOption = opt
                                     sortExpanded = false
@@ -435,64 +380,123 @@ fun StudyMaterialScreen(
                     .padding(horizontal = 24.dp, vertical = 32.dp)
             )
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(paginatedMaterials, key = { it.id }, contentType = { "study_material" }) { material ->
-                    MaterialCardItem(
-                        material = material,
-                        isGuest = isGuest,
-                        onDownload = {
-                            if (isGuest) {
-                                showGuestGateDialog = true
-                            } else {
-                                viewModel.downloadMaterial(context, material.id) { success ->
-                                    if (success) {
-                                        Toast.makeText(context, "Download Complete!", Toast.LENGTH_SHORT).show()
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val useTwoColumns = maxWidth >= 600.dp
+                val bottomSafe = if (isPremiumOnly) Modifier.navigationBarsPadding() else Modifier
+                if (useTwoColumns) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(bottomSafe),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(paginatedMaterials, key = { it.id }) { material ->
+                            MaterialCardItem(
+                                material = material,
+                                isGuest = isGuest,
+                                onDownload = {
+                                    if (isGuest) {
+                                        showGuestGateDialog = true
                                     } else {
-                                        Toast.makeText(context, "Download Failed. Check network connection.", Toast.LENGTH_SHORT).show()
+                                        viewModel.downloadMaterial(context, material.id) { success ->
+                                            if (success) {
+                                                Toast.makeText(context, "Download Complete!", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                Toast.makeText(context, "Download Failed. Check network connection.", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                },
+                                onView = { openPdfFile(context, material.localPath) },
+                                onDelete = {
+                                    viewModel.deleteDownloadedMaterial(material.id)
+                                    Toast.makeText(context, "File deleted locally.", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
+                        if (paginatedMaterials.size < filteredAndSortedMaterials.size) {
+                            item(span = { GridItemSpan(2) }) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AppOutlinedButton(
+                                        onClick = { currentPage = currentPage + 1 },
+                                        strokeColor = MaterialTheme.colorScheme.primary
+                                    ) {
+                                        Text(
+                                            "Load More (${filteredAndSortedMaterials.size - paginatedMaterials.size} remaining)",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
                                     }
                                 }
                             }
-                        },
-                        onView = {
-                            openPdfFile(context, material.localPath)
-                        },
-                        onDelete = {
-                            viewModel.deleteDownloadedMaterial(material.id)
-                            Toast.makeText(context, "File deleted locally.", Toast.LENGTH_SHORT).show()
                         }
-                    )
-                }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp)
+                            .then(bottomSafe),
+                        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(paginatedMaterials, key = { it.id }, contentType = { "study_material" }) { material ->
+                            MaterialCardItem(
+                                material = material,
+                                isGuest = isGuest,
+                                onDownload = {
+                                    if (isGuest) {
+                                        showGuestGateDialog = true
+                                    } else {
+                                        viewModel.downloadMaterial(context, material.id) { success ->
+                                            if (success) {
+                                                Toast.makeText(context, "Download Complete!", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                Toast.makeText(context, "Download Failed. Check network connection.", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                },
+                                onView = { openPdfFile(context, material.localPath) },
+                                onDelete = {
+                                    viewModel.deleteDownloadedMaterial(material.id)
+                                    Toast.makeText(context, "File deleted locally.", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
 
-                if (paginatedMaterials.size < filteredAndSortedMaterials.size) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            OutlinedButton(
-                                onClick = { currentPage = currentPage + 1 },
-                                shape = RoundedCornerShape(20.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandPrimary)
-                            ) {
-                                Text("Load More (${filteredAndSortedMaterials.size - paginatedMaterials.size} remaining)", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        if (paginatedMaterials.size < filteredAndSortedMaterials.size) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AppOutlinedButton(
+                                        onClick = { currentPage = currentPage + 1 },
+                                        strokeColor = MaterialTheme.colorScheme.primary
+                                    ) {
+                                        Text(
+                                            "Load More (${filteredAndSortedMaterials.size - paginatedMaterials.size} remaining)",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
-                }
-                
-                item {
-                    Spacer(
-                        modifier = Modifier
-                            .height(16.dp)
-                            .then(if (isPremiumOnly) Modifier.navigationBarsPadding() else Modifier)
-                    )
                 }
             }
         }
@@ -543,7 +547,7 @@ fun StudyMaterialScreen(
         if (user.isAdmin()) {
             FloatingActionButton(
                 onClick = onNavigateToUpload,
-                containerColor = BrandAccent,
+                containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = Color.White,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -604,31 +608,11 @@ fun MaterialCardItem(
                         }
  
                         if (material.category.equals("premium-material", ignoreCase = true)) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = Color(0xFFFEF3C7),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF59E0B)),
-                                modifier = Modifier.wrapContentSize()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Star,
-                                        contentDescription = null,
-                                        tint = Color(0xFFD97706),
-                                        modifier = Modifier.size(11.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text(
-                                        text = "PREMIUM",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFB45309)
-                                    )
-                                }
-                            }
+                            AppStatusBadge(
+                                text = "PREMIUM",
+                                tone = SemanticTone.WARNING,
+                                leadingIcon = Icons.Default.Star
+                            )
                         }
                     }
                     
@@ -674,7 +658,7 @@ fun MaterialCardItem(
             Text(
                 text = displaySubtitle,
                 fontSize = 13.sp,
-                color = Color.Gray,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
@@ -691,11 +675,16 @@ fun MaterialCardItem(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Offline Status Indicator
+                val successColors = semanticSurfaceColors(SemanticTone.SUCCESS)
                 Text(
-                    text = if (isActuallyDownloaded) "Available Offline" else if (isGuest) "Login to Download" else "Needs Download",
+                    text = when {
+                        isActuallyDownloaded -> "Available Offline"
+                        isGuest -> "Login to Download"
+                        else -> "PDF · Tap to download"
+                    },
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
-                    color = if (isActuallyDownloaded) Color(0xFF2E7D32) else Color.Gray
+                    color = if (isActuallyDownloaded) successColors.content else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 
                 Row(verticalAlignment = Alignment.CenterVertically) {

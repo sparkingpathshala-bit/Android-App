@@ -8,7 +8,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.HowToReg
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,6 +33,15 @@ fun AdminApprovalsScreen(
     val context = LocalContext.current
     var studentsList by remember { mutableStateOf<List<PendingStudentInfo>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var sortOption by remember { mutableStateOf("Newest First") }
+    var pendingLimit by remember { mutableIntStateOf(15) }
+    var rejectedLimit by remember { mutableIntStateOf(15) }
+
+    LaunchedEffect(searchQuery, sortOption) {
+        pendingLimit = 15
+        rejectedLimit = 15
+    }
 
     fun loadPending() {
         isLoading = true
@@ -47,28 +55,37 @@ fun AdminApprovalsScreen(
         loadPending()
     }
 
-    val pendingStudents = remember(studentsList) {
-        studentsList.filter { it.status == "pending_approval" }
+    val pendingStudents = remember(studentsList, searchQuery, sortOption) {
+        val base = studentsList.filter { it.status == "pending_approval" }.filter {
+            searchQuery.isBlank() ||
+                it.name.contains(searchQuery, ignoreCase = true) ||
+                it.email.contains(searchQuery, ignoreCase = true) ||
+                it.classSelection.contains(searchQuery, ignoreCase = true)
+        }
+        when (sortOption) {
+            "Name A-Z" -> base.sortedBy { it.name.lowercase() }
+            else -> base
+        }
     }
 
-    val rejectedStudents = remember(studentsList) {
-        studentsList.filter { it.status == "rejected" }
+    val rejectedStudents = remember(studentsList, searchQuery, sortOption) {
+        val base = studentsList.filter { it.status == "rejected" }.filter {
+            searchQuery.isBlank() ||
+                it.name.contains(searchQuery, ignoreCase = true) ||
+                it.email.contains(searchQuery, ignoreCase = true) ||
+                it.classSelection.contains(searchQuery, ignoreCase = true)
+        }
+        when (sortOption) {
+            "Name A-Z" -> base.sortedBy { it.name.lowercase() }
+            else -> base
+        }
     }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Student Approvals Portal", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = BrandPrimary,
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White
-                )
+            com.sparkingpathshala.app.ui.common.AppTopBar(
+                title = "Student Approvals Portal",
+                onNavigationClick = onBack
             )
         }
     ) { paddingValues ->
@@ -89,6 +106,25 @@ fun AdminApprovalsScreen(
                     contentPadding = PaddingValues(20.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            com.sparkingpathshala.app.ui.common.AppSearchField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = "Search student name, email, or class..."
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("Newest First", "Name A-Z").forEach { opt ->
+                                    com.sparkingpathshala.app.ui.common.AppFilterChip(
+                                        selected = sortOption == opt,
+                                        onClick = { sortOption = opt },
+                                        label = opt
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // PENDING SECTION
                     item {
                         Text(
@@ -111,7 +147,7 @@ fun AdminApprovalsScreen(
                             )
                         }
                     } else {
-                        items(pendingStudents, key = { it.id }, contentType = { "pending_student" }) { student ->
+                        items(pendingStudents.take(pendingLimit), key = { it.id }, contentType = { "pending_student" }) { student ->
                             ApprovalRowItem(
                                 student = student,
                                 onApprove = {
@@ -146,6 +182,16 @@ fun AdminApprovalsScreen(
                                 }
                             )
                         }
+                        if (pendingStudents.size > pendingLimit) {
+                            item {
+                                com.sparkingpathshala.app.ui.theme.AppPrimaryButton(
+                                    onClick = { pendingLimit += 15 },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Load More Pending (${pendingStudents.size - pendingLimit} remaining)")
+                                }
+                            }
+                        }
                     }
 
                     // REJECTED SECTION
@@ -170,12 +216,12 @@ fun AdminApprovalsScreen(
                                     modifier = Modifier.fillMaxWidth().padding(24.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(text = "No rejected applications at this time.", color = Color.Gray, fontSize = 13.sp)
+                                    Text(text = "No rejected applications at this time.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                                 }
                             }
                         }
                     } else {
-                        items(rejectedStudents, key = { it.id }, contentType = { "rejected_student" }) { student ->
+                        items(rejectedStudents.take(rejectedLimit), key = { it.id }, contentType = { "rejected_student" }) { student ->
                             ApprovalRowItem(
                                 student = student,
                                 onApprove = {
@@ -201,6 +247,16 @@ fun AdminApprovalsScreen(
                                 }
                             )
                         }
+                        if (rejectedStudents.size > rejectedLimit) {
+                            item {
+                                com.sparkingpathshala.app.ui.theme.AppPrimaryButton(
+                                    onClick = { rejectedLimit += 15 },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Load More Rejected (${rejectedStudents.size - rejectedLimit} remaining)")
+                                }
+                            }
+                        }
                     }
 
                     // FOOTER
@@ -211,15 +267,9 @@ fun AdminApprovalsScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "2026@sparking pathshala all right reserved",
+                                text = "All rights reserved Sparking Pathshala 2026.",
                                 fontSize = 11.sp,
-                                color = Color.Gray
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Coded & Designed with ❤️ by manish.",
-                                fontSize = 11.sp,
-                                color = Color.Gray
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -290,7 +340,7 @@ fun ApprovalRowItem(
                     Text(
                         text = "Email: ",
                         fontSize = 12.sp,
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
@@ -305,7 +355,7 @@ fun ApprovalRowItem(
                         Text(
                             text = "Mobile: ",
                             fontSize = 12.sp,
-                            color = Color.Gray,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
@@ -322,7 +372,7 @@ fun ApprovalRowItem(
                     Text(
                         text = "Class: ",
                         fontSize = 12.sp,
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
@@ -374,7 +424,7 @@ fun ApprovalRowItem(
                     border = androidx.compose.foundation.BorderStroke(1.dp, Color.LightGray),
                     shape = androidx.compose.foundation.shape.CircleShape,
                     modifier = Modifier.weight(1.2f),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Gray),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
                     contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
                     Text("DELETE COMPLETELY", fontSize = 10.sp, fontWeight = FontWeight.Bold)

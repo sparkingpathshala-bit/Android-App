@@ -45,6 +45,13 @@ class DashboardViewModel(
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
+    private val _guestSelectedClass = MutableStateFlow("Class 10")
+    val guestSelectedClass: StateFlow<String> = _guestSelectedClass.asStateFlow()
+
+    fun setGuestSelectedClass(classLevel: String) {
+        _guestSelectedClass.value = classLevel
+    }
+
     // Expose cached data lists for simple overview on dashboard
     val fees: StateFlow<List<FeeEntity>> = repository.getFees()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

@@ -41,6 +41,87 @@ fun LoginScreen(
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var showForgotPasswordDialog by remember { mutableStateOf(false) }
+    var forgotEmail by rememberSaveable { mutableStateOf("") }
+    var forgotSending by remember { mutableStateOf(false) }
+    var forgotFeedback by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+
+    if (showForgotPasswordDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!forgotSending) showForgotPasswordDialog = false
+            },
+            title = {
+                Text(
+                    text = "Reset Password",
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Enter your registered email address and we will send password reset instructions.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    AppTextField(
+                        value = forgotEmail,
+                        onValueChange = {
+                            forgotEmail = it
+                            forgotFeedback = null
+                        },
+                        placeholderText = "Registered Email",
+                        leadingIcon = Icons.Default.Email,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    forgotFeedback?.let { (isSuccess, msg) ->
+                        val tone = semanticSurfaceColors(if (isSuccess) SemanticTone.SUCCESS else SemanticTone.ERROR)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = tone.container,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = msg,
+                                color = tone.content,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                AppPrimaryButton(
+                    onClick = {
+                        forgotSending = true
+                        forgotFeedback = null
+                        viewModel.forgotPassword(forgotEmail) { res ->
+                            forgotSending = false
+                            res.onSuccess { msg ->
+                                forgotFeedback = true to msg
+                            }.onFailure { err ->
+                                forgotFeedback = false to (err.localizedMessage ?: "Unable to request reset.")
+                            }
+                        }
+                    },
+                    enabled = !forgotSending && forgotEmail.isNotBlank()
+                ) {
+                    Text(if (forgotSending) "Sending..." else "Send Reset Link")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showForgotPasswordDialog = false },
+                    enabled = !forgotSending
+                ) {
+                    Text("Close")
+                }
+            }
+        )
+    }
 
     LaunchedEffect(Unit) {
         viewModel.resetAuthState()
@@ -70,6 +151,7 @@ fun LoginScreen(
         ) {
             AppCard(
                 modifier = Modifier
+                    .widthIn(max = 480.dp)
                     .fillMaxWidth()
                     .wrapContentHeight(),
                 cornerRadius = 24.dp
@@ -80,13 +162,11 @@ fun LoginScreen(
                 ) {
                     Spacer(modifier = Modifier.height(12.dp))
                     
-                    // App Logo in Squircle Card
+                    // App Logo in clean ivory squircle
                     Surface(
                         modifier = Modifier.size(80.dp),
                         shape = RoundedCornerShape(20.dp),
-                        color = Color.White,
-                        shadowElevation = 6.dp,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BrandPrimary.copy(alpha = 0.18f))
+                        color = Color(0xFFFFFBF5)
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(10.dp)) {
                             Image(
@@ -169,7 +249,25 @@ fun LoginScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                        Text(
+                            text = "Forgot Password?",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clickable {
+                                    forgotEmail = email.trim()
+                                    forgotFeedback = null
+                                    showForgotPasswordDialog = true
+                                }
+                                .padding(vertical = 4.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     if (uiState is AuthUiState.Error) {
                         Text(
@@ -240,49 +338,6 @@ fun LoginScreen(
                     
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Coded & Designed with ❤️ by ",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "Manish",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable {
-                                try {
-                                    uriHandler.openUri("https://www.instagram.com/buildwithmanish.dev")
-                                } catch (_: Exception) {
-                                }
-                            }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "Version ${com.sparkingpathshala.app.BuildConfig.VERSION_NAME} (Build ${com.sparkingpathshala.app.BuildConfig.VERSION_CODE})",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
                     Text(
                         text = "All rights reserved Sparking Pathshala 2026.",
                         fontSize = 10.sp,
@@ -317,6 +372,8 @@ fun SignupScreen(
     var classLevel by rememberSaveable { mutableStateOf("Class 10") }
     var password by rememberSaveable { mutableStateOf("") }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var confirmPassword by rememberSaveable { mutableStateOf("") }
+    var confirmPasswordVisible by rememberSaveable { mutableStateOf(false) }
     var consentChecked by rememberSaveable { mutableStateOf(false) }
     var isGuestLoginAttempt by remember { mutableStateOf(false) }
     
@@ -377,6 +434,7 @@ fun SignupScreen(
         ) {
             AppCard(
                 modifier = Modifier
+                    .widthIn(max = 480.dp)
                     .fillMaxWidth()
                     .wrapContentHeight(),
                 cornerRadius = 24.dp
@@ -657,7 +715,48 @@ fun SignupScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    AppTextField(
+                        value = confirmPassword,
+                        onValueChange = { confirmPassword = it },
+                        placeholderText = "Confirm Password",
+                        leadingIcon = Icons.Default.Lock,
+                        trailingIcon = {
+                            IconButton(onClick = { confirmPasswordVisible = !confirmPasswordVisible }) {
+                                Icon(
+                                    imageVector = if (confirmPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                    contentDescription = if (confirmPasswordVisible) "Hide password" else "Show password",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        },
+                        visualTransformation = if (confirmPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    val trimmedPwd = password.trim()
+                    val trimmedConfirm = confirmPassword.trim()
+                    val hasMinLen = trimmedPwd.length >= 8
+                    val hasLetterAndNum = trimmedPwd.any { it.isLetter() } && trimmedPwd.any { it.isDigit() }
+                    val passwordsMatch = trimmedPwd.isNotEmpty() && trimmedPwd == trimmedConfirm
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        PasswordRuleHint("At least 8 characters", hasMinLen)
+                        PasswordRuleHint("Includes at least 1 letter and 1 number", hasLetterAndNum)
+                        if (confirmPassword.isNotEmpty()) {
+                            PasswordRuleHint("Passwords match", passwordsMatch)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     if (uiState is AuthUiState.Error) {
                         Text(
@@ -696,8 +795,6 @@ fun SignupScreen(
                         )
                     }
 
-                    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -707,7 +804,7 @@ fun SignupScreen(
                             onCheckedChange = { consentChecked = it },
                             colors = CheckboxDefaults.colors(
                                 checkedColor = MaterialTheme.colorScheme.primary,
-                                uncheckedColor = Color.Gray
+                                uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -775,19 +872,15 @@ fun SignupScreen(
                                 val cleanEmail = email.trim()
                                 val cleanMobile = mobile.trim()
                                 val cleanPassword = password.trim()
+                                val cleanConfirm = confirmPassword.trim()
                                 val cleanClass = classLevel.trim()
-                                if (cleanName.isBlank() || cleanEmail.isBlank() || cleanMobile.isBlank() || cleanPassword.isBlank()) {
+                                if (cleanName.isBlank() || cleanEmail.isBlank() || cleanMobile.isBlank() || cleanPassword.isBlank() || cleanConfirm.isBlank()) {
                                     android.widget.Toast.makeText(context, "Please fill in all fields", android.widget.Toast.LENGTH_SHORT).show()
                                     return@AppPrimaryButton
                                 }
-                                if (cleanPassword.length < 8) {
-                                    android.widget.Toast.makeText(context, "Password must be at least 8 characters long", android.widget.Toast.LENGTH_LONG).show()
-                                    return@AppPrimaryButton
-                                }
-                                val hasLetter = cleanPassword.any { it.isLetter() }
-                                val hasDigit = cleanPassword.any { it.isDigit() }
-                                if (!hasLetter || !hasDigit) {
-                                    android.widget.Toast.makeText(context, "Password must contain both letters and numbers", android.widget.Toast.LENGTH_LONG).show()
+                                val passwordError = AuthViewModel.validateSignupPassword(cleanPassword, cleanConfirm)
+                                if (passwordError != null) {
+                                    android.widget.Toast.makeText(context, passwordError, android.widget.Toast.LENGTH_LONG).show()
                                     return@AppPrimaryButton
                                 }
                                 viewModel.signup(
@@ -860,53 +953,10 @@ fun SignupScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Coded & Designed with ❤️ by ",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "Manish",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = BrandAccent,
-                            style = TextStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
-                            modifier = Modifier.clickable {
-                                try {
-                                    uriHandler.openUri("https://www.instagram.com/buildwithmanish.dev")
-                                } catch (_: Exception) {
-                                }
-                            }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "Version ${com.sparkingpathshala.app.BuildConfig.VERSION_NAME} (Build ${com.sparkingpathshala.app.BuildConfig.VERSION_CODE})",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
                     Text(
                         text = "All rights reserved Sparking Pathshala 2026.",
                         fontSize = 10.sp,
-                        color = Color.Gray.copy(alpha = 0.8f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         textAlign = TextAlign.Center
                     )
 
@@ -914,5 +964,26 @@ fun SignupScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PasswordRuleHint(label: String, satisfied: Boolean) {
+    val color = if (satisfied) semanticSurfaceColors(SemanticTone.SUCCESS).content else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(
+            imageVector = if (satisfied) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(14.dp)
+        )
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            color = color
+        )
     }
 }

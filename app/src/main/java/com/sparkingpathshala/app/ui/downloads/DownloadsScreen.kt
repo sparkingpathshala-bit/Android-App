@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.sparkingpathshala.app.data.local.isGuest
+import com.sparkingpathshala.app.ui.common.AppTopBar
 import com.sparkingpathshala.app.ui.dashboard.DashboardViewModel
 import com.sparkingpathshala.app.ui.material.MaterialCardItem
 import com.sparkingpathshala.app.ui.material.openPdfFile
@@ -51,28 +51,66 @@ fun DownloadsScreen(
     val context = LocalContext.current
 
     var selectedTab by remember { mutableIntStateOf(0) }
+    var searchQuery by remember { mutableStateOf("") }
+    var sortOption by remember { mutableStateOf("Latest") }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var displayedLimit by remember { mutableIntStateOf(10) }
+
+    LaunchedEffect(selectedTab, searchQuery, sortOption) {
+        displayedLimit = 10
+    }
+
+    val filteredMaterials = remember(downloadedMaterials, searchQuery, sortOption) {
+        downloadedMaterials.filter {
+            searchQuery.isBlank() ||
+                it.title.contains(searchQuery, ignoreCase = true) ||
+                it.subject.contains(searchQuery, ignoreCase = true)
+        }.let { list ->
+            when (sortOption) {
+                "Title A-Z" -> list.sortedBy { it.title.lowercase() }
+                "Subject" -> list.sortedBy { it.subject.lowercase() }
+                else -> list.sortedByDescending { it.id }
+            }
+        }
+    }
+    val filteredHomework = remember(downloadedHomework, searchQuery, sortOption) {
+        downloadedHomework.distinctBy { it.id }.filter {
+            searchQuery.isBlank() ||
+                it.title.contains(searchQuery, ignoreCase = true) ||
+                it.subject.contains(searchQuery, ignoreCase = true)
+        }.let { list ->
+            when (sortOption) {
+                "Title A-Z" -> list.sortedBy { it.title.lowercase() }
+                "Subject" -> list.sortedBy { it.subject.lowercase() }
+                else -> list.sortedByDescending { it.createdAt }
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Offline Downloads", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text(
-                            text = if (isGuest) "Login required for offline downloads" else "$totalCount item${if (totalCount == 1) "" else "s"} available offline",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+            AppTopBar(
+                title = "Offline Downloads",
+                subtitle = if (isGuest) "Login required for offline downloads" else "$totalCount item${if (totalCount == 1) "" else "s"} available offline",
+                onNavigationClick = onBack,
+                isDrawerMenu = false,
+                actions = {
+                    if (!isGuest) {
+                        Box {
+                            IconButton(onClick = { showSortMenu = true }) {
+                                Icon(Icons.Default.SortByAlpha, contentDescription = "Sort Downloads")
+                            }
+                            DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                                listOf("Latest", "Title A-Z", "Subject").forEach { opt ->
+                                    DropdownMenuItem(
+                                        text = { Text(opt, color = MaterialTheme.colorScheme.onSurface) },
+                                        onClick = { sortOption = opt; showSortMenu = false }
+                                    )
+                                }
+                            }
+                        }
                     }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
+                }
             )
         }
     ) { innerPadding ->
@@ -102,7 +140,7 @@ fun DownloadsScreen(
                             Spacer(modifier = Modifier.height(12.dp))
                             Text("Downloads Restricted to Enrolled Students", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = BrandPrimary, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text("Offline downloads are securely isolated per student account. Please log in with your enrolled student account to access offline notes.", fontSize = 13.sp, color = Color.Gray, textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 18.sp)
+                            Text("Offline downloads are securely isolated per student account. Please log in with your enrolled student account to access offline notes.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 18.sp)
                             Spacer(modifier = Modifier.height(16.dp))
                             AppPrimaryButton(
                                 onClick = onNavigateToLogin,
@@ -149,22 +187,43 @@ fun DownloadsScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            if (!isGuest) {
+                com.sparkingpathshala.app.ui.common.AppSearchField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = "Search offline notes & homework...",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            }
+            if (selectedTab == 1 && !isGuest) {
+                Text(
+                    text = "Offline homework attachments are automatically retained for 30 days to save storage.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
             if (selectedTab == 0) {
-                if (downloadedMaterials.isEmpty()) {
+                if (filteredMaterials.isEmpty()) {
                     EmptyDownloadsView(
-                        title = "No Downloaded Notes",
-                        subtitle = "Download study notes from Digital Library to read offline without internet.",
+                        title = if (searchQuery.isNotBlank()) "No Matching Notes" else "No Downloaded Notes",
+                        subtitle = if (searchQuery.isNotBlank()) "Try clearing your search query." else "Download study notes from Digital Library to read offline without internet.",
                         actionLabel = "Explore Notes",
                         onAction = onNavigateToStudyMaterial
                     )
                 } else {
+                    val paginatedMaterials = remember(filteredMaterials, displayedLimit) {
+                        filteredMaterials.take(displayedLimit)
+                    }
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(horizontal = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(downloadedMaterials, key = { "mat_${it.id}" }) { material ->
+                        items(paginatedMaterials, key = { "mat_${it.id}" }) { material ->
                             MaterialCardItem(
                                 material = material,
                                 onDownload = {},
@@ -177,20 +236,30 @@ fun DownloadsScreen(
                                 }
                             )
                         }
+                        if (filteredMaterials.size > displayedLimit) {
+                            item {
+                                AppPrimaryButton(
+                                    onClick = { displayedLimit += 10 },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Load More (${filteredMaterials.size - displayedLimit} remaining)")
+                                }
+                            }
+                        }
                         item { Spacer(modifier = Modifier.height(16.dp)) }
                     }
                 }
             } else {
-                if (downloadedHomework.isEmpty()) {
+                if (filteredHomework.isEmpty()) {
                     EmptyDownloadsView(
-                        title = "No Downloaded Homework",
-                        subtitle = "Download homework & assignments to work offline anytime.",
+                        title = if (searchQuery.isNotBlank()) "No Matching Homework" else "No Downloaded Homework",
+                        subtitle = if (searchQuery.isNotBlank()) "Try clearing your search query." else "Download homework & assignments to work offline anytime.",
                         actionLabel = "View Homework",
                         onAction = onNavigateToHomework
                     )
                 } else {
-                    val safeDownloadedHomework = remember(downloadedHomework) {
-                        downloadedHomework.distinctBy { it.id }
+                    val safeDownloadedHomework = remember(filteredHomework, displayedLimit) {
+                        filteredHomework.take(displayedLimit)
                     }
                     LazyColumn(
                         modifier = Modifier
@@ -212,6 +281,16 @@ fun DownloadsScreen(
                                     Toast.makeText(context, "Homework file removed locally.", Toast.LENGTH_SHORT).show()
                                 }
                             )
+                        }
+                        if (filteredHomework.size > displayedLimit) {
+                            item {
+                                AppPrimaryButton(
+                                    onClick = { displayedLimit += 10 },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Load More (${filteredHomework.size - displayedLimit} remaining)")
+                                }
+                            }
                         }
                         item { Spacer(modifier = Modifier.height(16.dp)) }
                     }

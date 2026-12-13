@@ -93,21 +93,22 @@ fun AppPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    containerGradient: Brush = Brush.verticalGradient(
-        colors = listOf(BrandPrimary, Color(0xFF1D4ED8))
-    ),
-    shape: Shape = RoundedCornerShape(16.dp),
+    containerGradient: Brush = tonalVerticalGradient(MaterialTheme.colorScheme.primary),
+    shape: Shape = RoundedCornerShape(12.dp),
     contentPadding: PaddingValues = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
     content: @Composable RowScope.() -> Unit
 ) {
-    val motion = rememberPressMotionState(defaultElevation = 4.dp, labelPrefix = "primary_btn")
-    val shadowColor = Color(0xFF1D4ED8).copy(alpha = if (enabled) 0.28f else 0.05f)
-    val groundShadow = Color.Black.copy(alpha = if (enabled) 0.15f else 0.03f)
+    val motion = rememberPressMotionState(defaultElevation = 3.dp, labelPrefix = "primary_btn")
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val shadowColor = primaryColor.copy(alpha = if (enabled) 0.24f else 0f)
+    val groundShadow = Color.Black.copy(alpha = if (enabled) 0.14f else 0f)
+    val disabledBg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+    val disabledContent = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
 
     val activeGradient = if (enabled) {
         containerGradient
     } else {
-        Brush.verticalGradient(listOf(Color(0xFF94A3B8), Color(0xFF64748B)))
+        Brush.verticalGradient(listOf(disabledBg, disabledBg))
     }
 
     val topBorder = if (enabled) {
@@ -115,13 +116,13 @@ fun AppPrimaryButton(
             1.dp,
             Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.35f),
+                    Color.White.copy(alpha = 0.30f),
                     Color.White.copy(alpha = 0.05f)
                 )
             )
         )
     } else {
-        BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
     }
 
     Surface(
@@ -131,16 +132,22 @@ fun AppPrimaryButton(
                 scaleX = motion.scale
                 scaleY = motion.scale
             }
-            .shadow(
-                elevation = motion.elevation,
-                shape = shape,
-                ambientColor = shadowColor,
-                spotColor = groundShadow
+            .then(
+                if (enabled) {
+                    Modifier.shadow(
+                        elevation = motion.elevation,
+                        shape = shape,
+                        ambientColor = shadowColor,
+                        spotColor = groundShadow
+                    )
+                } else {
+                    Modifier
+                }
             ),
         enabled = enabled,
         shape = shape,
         color = Color.Transparent,
-        contentColor = Color.White,
+        contentColor = if (enabled) Color.White else disabledContent,
         border = topBorder,
         interactionSource = motion.interactionSource
     ) {
@@ -165,7 +172,7 @@ fun AppPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     containerColor: Color,
-    shape: Shape = RoundedCornerShape(14.dp),
+    shape: Shape = RoundedCornerShape(12.dp),
     contentPadding: PaddingValues = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
     content: @Composable RowScope.() -> Unit
 ) {
@@ -186,7 +193,7 @@ fun AppPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    containerColor: Color = BrandPrimary,
+    containerColor: Color = MaterialTheme.colorScheme.primary,
     gradientColors: List<Color>? = null,
     textColor: Color = Color.White
 ) {
@@ -195,6 +202,7 @@ fun AppPrimaryButton(
     } else {
         tonalVerticalGradient(containerColor)
     }
+    val resolvedTextColor = if (enabled) textColor else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
     AppPrimaryButton(
         onClick = onClick,
         modifier = modifier,
@@ -204,7 +212,7 @@ fun AppPrimaryButton(
     ) {
         Text(
             text = text,
-            color = textColor,
+            color = resolvedTextColor,
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp
         )
@@ -217,26 +225,24 @@ fun AppOutlinedButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     strokeColor: Color = MaterialTheme.colorScheme.primary,
-    backgroundColor: Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
-    shape: Shape = RoundedCornerShape(14.dp),
+    backgroundColor: Color = Color.Transparent,
+    shape: Shape = RoundedCornerShape(12.dp),
     contentPadding: PaddingValues = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
     content: @Composable RowScope.() -> Unit
 ) {
-    val motion = rememberPressMotionState(defaultElevation = 3.dp, labelPrefix = "outlined_btn")
+    val motion = rememberPressMotionState(defaultElevation = 0.dp, labelPrefix = "outlined_btn")
     val isPressed by motion.interactionSource.collectIsPressedAsState()
 
-    val bevelBorder = if (enabled) {
-        BorderStroke(
-            1.5.dp,
-            Brush.verticalGradient(
-                colors = listOf(
-                    strokeColor.copy(alpha = 0.9f),
-                    strokeColor.copy(alpha = 0.45f)
-                )
-            )
-        )
+    val resolvedBorder = if (enabled) {
+        BorderStroke(1.5.dp, strokeColor)
     } else {
-        BorderStroke(1.dp, Color.Gray.copy(alpha = 0.3f))
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+    }
+
+    val pressedBg = if (isPressed && enabled) {
+        strokeColor.copy(alpha = 0.08f)
+    } else {
+        backgroundColor
     }
 
     Surface(
@@ -245,26 +251,16 @@ fun AppOutlinedButton(
             .graphicsLayer {
                 scaleX = motion.scale
                 scaleY = motion.scale
-            }
-            .shadow(
-                elevation = motion.elevation,
-                shape = shape,
-                ambientColor = strokeColor.copy(alpha = if (enabled) 0.15f else 0.03f),
-                spotColor = Color.Black.copy(alpha = if (enabled) 0.10f else 0.02f)
-            ),
+            },
         enabled = enabled,
         shape = shape,
-        color = Color.Transparent,
-        border = bevelBorder,
+        color = pressedBg,
+        contentColor = if (enabled) strokeColor else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+        border = resolvedBorder,
         interactionSource = motion.interactionSource
     ) {
         Box(
-            modifier = Modifier
-                .background(
-                    if (isPressed) backgroundColor.copy(alpha = (backgroundColor.alpha * 1.8f).coerceAtMost(0.4f))
-                    else backgroundColor
-                )
-                .padding(contentPadding),
+            modifier = Modifier.padding(contentPadding),
             contentAlignment = Alignment.Center
         ) {
             Row(
@@ -285,6 +281,7 @@ fun AppOutlinedButton(
     borderColor: Color = MaterialTheme.colorScheme.primary,
     textColor: Color = borderColor
 ) {
+    val resolvedText = if (enabled) textColor else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
     AppOutlinedButton(
         onClick = onClick,
         modifier = modifier,
@@ -294,7 +291,41 @@ fun AppOutlinedButton(
     ) {
         Text(
             text = text,
-            color = textColor,
+            color = resolvedText,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp
+        )
+    }
+}
+
+@Composable
+fun AppDangerButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    leadingIcon: ImageVector? = null
+) {
+    AppPrimaryButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        containerColor = MaterialTheme.colorScheme.error,
+        shape = RoundedCornerShape(12.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+    ) {
+        if (leadingIcon != null) {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(18.dp)
+            )
+            androidx.compose.foundation.layout.Spacer(modifier = Modifier.size(8.dp))
+        }
+        Text(
+            text = text,
+            color = Color.White,
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp
         )
