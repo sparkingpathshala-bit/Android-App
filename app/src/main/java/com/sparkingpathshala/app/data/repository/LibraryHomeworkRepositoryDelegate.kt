@@ -167,6 +167,102 @@ internal class LibraryHomeworkRepositoryDelegate(
         }
     }
 
+    suspend fun fetchMaterialPreviewTempFile(context: Context, materialId: String): Result<File> = withContext(Dispatchers.IO) {
+        var tempFile: File? = null
+        try {
+            val token = support.getAuthToken()
+            if (token.isEmpty()) return@withContext Result.failure(Exception("Please log in to preview study materials."))
+            val response = api.downloadResource(token, materialId)
+            if (!response.isSuccessful) {
+                throw HttpException(response)
+            }
+            val body = response.body()
+                ?: return@withContext Result.failure(Exception("Empty preview stream received."))
+            val safeId = SecurityUtils.sanitizeFileName(materialId)
+            val targetFile = File(context.cacheDir, "preview_material_${safeId}_${System.currentTimeMillis()}.pdf")
+            tempFile = targetFile
+            body.use { responseBody ->
+                val contentType = responseBody.contentType()?.toString() ?: response.headers()["Content-Type"]
+                FileUtils.writeStreamOrJsonBase64ToFile(responseBody, contentType, targetFile)
+            }
+            if (!targetFile.exists() || targetFile.length() == 0L) {
+                targetFile.delete()
+                return@withContext Result.failure(Exception("PDF preview was empty. Please try again."))
+            }
+            Result.success(targetFile)
+        } catch (e: Exception) {
+            runCatching { tempFile?.delete() }
+            support.safeFailure(e, "Unable to load PDF preview. Please check your connection.")
+        }
+    }
+
+    suspend fun fetchHomeworkPreviewTempFile(context: Context, homeworkId: String): Result<File> = withContext(Dispatchers.IO) {
+        var tempFile: File? = null
+        try {
+            val uid = support.activeUserIdOrNull() ?: return@withContext Result.failure(Exception("Please log in to preview homework."))
+            var hw = support.homeworkDao.getHomeworkById(uid, homeworkId)
+                ?: return@withContext Result.failure(Exception("Homework not found."))
+            if (!hw.fileType.equals("TEXT", ignoreCase = true) && !support.isDirectHomeworkSource(hw.fileUrl)) {
+                if (support.getAuthToken().isNotEmpty()) {
+                    support.lastHomeworkSyncIso = null
+                    runCatching { syncHomework() }
+                    hw = support.homeworkDao.getHomeworkById(uid, homeworkId) ?: hw
+                }
+            }
+            val safeHwId = SecurityUtils.sanitizeFileName(hw.id)
+            val targetFile = File(context.cacheDir, "preview_hw_${safeHwId}_${System.currentTimeMillis()}.pdf")
+            tempFile = targetFile
+            val sourceUrl = hw.fileUrl.trim()
+            when {
+                sourceUrl.startsWith("data:", ignoreCase = true) -> {
+                    FileUtils.streamBase64DataUrlToFile(sourceUrl, targetFile)
+                }
+                FileUtils.looksLikeBase64Payload(sourceUrl) -> {
+                    FileUtils.decodeRawBase64ToFile(sourceUrl, targetFile)
+                }
+                sourceUrl.startsWith("file://", ignoreCase = true) -> {
+                    val cached = File(sourceUrl.removePrefix("file://"))
+                    if (!cached.exists() || cached.length() <= 0L) {
+                        return@withContext Result.failure(Exception("Attachment is unavailable for preview."))
+                    }
+                    cached.inputStream().use { input ->
+                        targetFile.outputStream().use { out -> input.copyTo(out) }
+                    }
+                }
+                support.isHttpOrRelativeUrl(sourceUrl) -> {
+                    val resolvedUrl = support.resolveApiUrl(sourceUrl)
+                    val reqBuilder = Request.Builder().url(resolvedUrl)
+                    val host = runCatching { URI(resolvedUrl).host }.getOrNull()
+                    val token = support.getAuthToken()
+                    if (token.isNotEmpty() && host.equals("api.sparkingpathshala.in", ignoreCase = true)) {
+                        reqBuilder.header("Authorization", token)
+                    }
+                    support.okHttpClient.newCall(reqBuilder.build()).execute().use { res ->
+                        if (!res.isSuccessful) {
+                            return@withContext Result.failure(Exception("Failed to load preview (HTTP ${res.code})."))
+                        }
+                        val contentType = res.body.contentType()?.toString() ?: res.header("Content-Type")
+                        if (contentType?.contains("text/html", ignoreCase = true) == true) {
+                            return@withContext Result.failure(Exception("Invalid attachment format received from server."))
+                        }
+                        FileUtils.writeStreamOrJsonBase64ToFile(res.body, contentType, targetFile)
+                    }
+                }
+                else -> {
+                    return@withContext Result.failure(Exception("No PDF attachment available to preview."))
+                }
+            }
+            if (!targetFile.exists() || targetFile.length() == 0L) {
+                targetFile.delete()
+                return@withContext Result.failure(Exception("PDF preview was empty. Please try again."))
+            }
+            Result.success(targetFile)
+        } catch (e: Exception) {
+            runCatching { tempFile?.delete() }
+            support.safeFailure(e, "Unable to load homework PDF preview. Please check your connection.")
+        }
+    }
+
     suspend fun deleteDownloadedMaterial(materialId: String) = withContext(Dispatchers.IO) {
         val uid = support.activeUserIdOrNull() ?: return@withContext
         val material = support.studyMaterialDao.getMaterialById(uid, materialId)

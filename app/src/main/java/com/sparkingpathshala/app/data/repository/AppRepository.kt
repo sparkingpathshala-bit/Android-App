@@ -114,6 +114,8 @@ interface AppRepository {
     fun getStudyMaterials(): Flow<List<StudyMaterialEntity>>
     suspend fun syncStudyMaterials(forceRefresh: Boolean = false): Result<Unit>
     suspend fun downloadMaterial(context: Context, materialId: String): Result<Unit>
+    suspend fun fetchMaterialPreviewTempFile(context: Context, materialId: String): Result<java.io.File> =
+        Result.failure(UnsupportedOperationException("PDF preview unavailable"))
     suspend fun deleteDownloadedMaterial(materialId: String)
     suspend fun deleteDownloadedHomework(homeworkId: String)
 
@@ -251,6 +253,8 @@ interface AppRepository {
         maxMarks: Int
     ): Result<Unit>
     suspend fun downloadHomework(context: Context, homeworkId: String): Result<Unit>
+    suspend fun fetchHomeworkPreviewTempFile(context: Context, homeworkId: String): Result<java.io.File> =
+        Result.failure(UnsupportedOperationException("Homework PDF preview unavailable"))
     suspend fun purgeExpiredHomework(): Int
 
     // Notifications Engine
@@ -329,6 +333,7 @@ class AppRepositoryImpl(
     override fun getStudyMaterials(): Flow<List<StudyMaterialEntity>> = libraryHomework.getStudyMaterials()
     override suspend fun syncStudyMaterials(forceRefresh: Boolean): Result<Unit> = libraryHomework.syncStudyMaterials(forceRefresh)
     override suspend fun downloadMaterial(context: Context, materialId: String): Result<Unit> = libraryHomework.downloadMaterial(context, materialId)
+    override suspend fun fetchMaterialPreviewTempFile(context: Context, materialId: String): Result<java.io.File> = libraryHomework.fetchMaterialPreviewTempFile(context, materialId)
     override suspend fun deleteDownloadedMaterial(materialId: String) = libraryHomework.deleteDownloadedMaterial(materialId)
     override fun getAllHomework(): Flow<List<HomeworkEntity>> = libraryHomework.getAllHomework()
     override suspend fun uploadHomework(
@@ -371,6 +376,7 @@ class AppRepositoryImpl(
         maxMarks: Int
     ): Result<Unit> = libraryHomework.updateHomework(id, title, description, subject, classLevel, topic, batch, dueDate, maxMarks)
     override suspend fun downloadHomework(context: Context, homeworkId: String): Result<Unit> = libraryHomework.downloadHomework(context, homeworkId)
+    override suspend fun fetchHomeworkPreviewTempFile(context: Context, homeworkId: String): Result<java.io.File> = libraryHomework.fetchHomeworkPreviewTempFile(context, homeworkId)
     override suspend fun deleteDownloadedHomework(homeworkId: String) = libraryHomework.deleteDownloadedHomework(homeworkId)
     override suspend fun purgeExpiredHomework(): Int = libraryHomework.purgeExpiredHomework()
     override suspend fun syncHomework(): Result<Unit> = libraryHomework.syncHomework()

@@ -87,6 +87,7 @@ fun StudyMaterialScreen(
     var selectedSortOption by remember { mutableStateOf("Latest") }
     var filterDownloadedOnly by remember { mutableStateOf(false) }
     var showGuestGateDialog by remember { mutableStateOf(false) }
+    var previewMaterial by remember { mutableStateOf<StudyMaterialEntity?>(null) }
     
     // Pagination State
     var currentPage by remember { mutableIntStateOf(1) }
@@ -421,7 +422,7 @@ fun StudyMaterialScreen(
                                         }
                                     }
                                 },
-                                onView = { openPdfFile(context, material.localPath) },
+                                onView = { previewMaterial = material },
                                 onDelete = {
                                     viewModel.deleteDownloadedMaterial(material.id)
                                     Toast.makeText(context, "File deleted locally.", Toast.LENGTH_SHORT).show()
@@ -477,7 +478,7 @@ fun StudyMaterialScreen(
                                         }
                                     }
                                 },
-                                onView = { openPdfFile(context, material.localPath) },
+                                onView = { previewMaterial = material },
                                 onDelete = {
                                     viewModel.deleteDownloadedMaterial(material.id)
                                     Toast.makeText(context, "File deleted locally.", Toast.LENGTH_SHORT).show()
@@ -572,6 +573,22 @@ fun StudyMaterialScreen(
                 )
             }
         }
+    }
+
+    val activePreview = previewMaterial
+    if (activePreview != null) {
+        val existingFile = activePreview.localPath
+            .takeIf { activePreview.isDownloaded && it.isNotBlank() }
+            ?.let(::File)
+            ?.takeIf { it.exists() && it.length() > 0L }
+        com.sparkingpathshala.app.ui.common.InAppPdfViewerDialog(
+            title = activePreview.title,
+            subtitle = if (existingFile != null) "Available offline" else "Inline preview • Temp cache",
+            existingLocalFile = existingFile,
+            loadTempPdfFile = { viewModel.fetchMaterialPreviewTempFile(context, activePreview.id) },
+            onOpenExternal = { file -> openPdfFile(context, file.absolutePath) },
+            onDismiss = { previewMaterial = null }
+        )
     }
 }
 
@@ -719,6 +736,19 @@ fun MaterialCardItem(
                         if (isDownloading) {
                             CircularProgressIndicator(modifier = Modifier.size(28.dp), color = BrandPrimary)
                         } else {
+                            if (!isGuest) {
+                                AppOutlinedButton(
+                                    onClick = onView,
+                                    strokeColor = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.height(36.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Default.Visibility, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text("View", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
                             AppPrimaryButton(
                                 onClick = onDownload,
                                 shape = RoundedCornerShape(10.dp),

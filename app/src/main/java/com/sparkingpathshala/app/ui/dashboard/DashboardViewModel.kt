@@ -336,6 +336,12 @@ class DashboardViewModel(
         }
     }
 
+    suspend fun fetchMaterialPreviewTempFile(context: android.content.Context, materialId: String): Result<java.io.File> =
+        repository.fetchMaterialPreviewTempFile(context, materialId)
+
+    suspend fun fetchHomeworkPreviewTempFile(context: android.content.Context, homeworkId: String): Result<java.io.File> =
+        repository.fetchHomeworkPreviewTempFile(context, homeworkId)
+
     fun deleteDownloadedMaterial(materialId: String) {
         viewModelScope.launch {
             repository.deleteDownloadedMaterial(materialId)

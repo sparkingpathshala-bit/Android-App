@@ -93,6 +93,7 @@ fun HomeworkScreen(
     var selectedClass by remember { mutableStateOf("All") }
     var filterDownloadedOnly by remember { mutableStateOf(false) }
     var viewingHomework by remember { mutableStateOf<HomeworkEntity?>(null) }
+    var previewHomework by remember { mutableStateOf<HomeworkEntity?>(null) }
     val classOptions = remember { com.sparkingpathshala.app.utils.AppConstants.CLASS_OPTIONS_WITH_ALL }
     var sortOption by remember { mutableStateOf(HomeworkSortOption.LATEST) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -730,6 +731,20 @@ fun HomeworkScreen(
                             Text("Open File Offline")
                         }
                     } else {
+                        if (!isGuest && rawFileType.equals("PDF", ignoreCase = true)) {
+                            OutlinedButton(
+                                onClick = {
+                                    val target = hw
+                                    viewingHomework = null
+                                    previewHomework = target
+                                },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Preview")
+                            }
+                        }
                         Button(
                             onClick = {
                                 if (isGuest) {
@@ -758,6 +773,22 @@ fun HomeworkScreen(
                     Text("Close")
                 }
             }
+        )
+    }
+
+    val activeHwPreview = previewHomework
+    if (activeHwPreview != null) {
+        val existingHwFile = activeHwPreview.localPath
+            .takeIf { activeHwPreview.isDownloaded && !it.isNullOrBlank() }
+            ?.let { path -> java.io.File(path) }
+            ?.takeIf { it.exists() && it.length() > 0L }
+        com.sparkingpathshala.app.ui.common.InAppPdfViewerDialog(
+            title = activeHwPreview.title.ifBlank { "Homework PDF" },
+            subtitle = if (existingHwFile != null) "Available offline" else "Inline preview • Temp cache",
+            existingLocalFile = existingHwFile,
+            loadTempPdfFile = { viewModel.fetchHomeworkPreviewTempFile(context, activeHwPreview.id) },
+            onOpenExternal = { file -> openHomeworkFile(context, file.absolutePath, activeHwPreview.fileType) },
+            onDismiss = { previewHomework = null }
         )
     }
 }

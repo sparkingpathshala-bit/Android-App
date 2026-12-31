@@ -371,16 +371,24 @@ fun FeesScreen(
                                     if (idx < fullMonthlyLedger.size) {
                                         val m = fullMonthlyLedger[idx]
                                         val isSelected = m.month == selectedStudentMonth
+                                        val isUnbilled = m.amount <= 0.0 && m.amountPaid <= 0.0 && m.adjustedAmount <= 0.0 &&
+                                            !m.status.equals("paid", ignoreCase = true) &&
+                                            !m.status.equals("partially paid", ignoreCase = true) &&
+                                            !m.status.equals("adjusted / waiver", ignoreCase = true) &&
+                                            !m.status.equals("waiver", ignoreCase = true)
                                         val statusColors = getStatusColors(m.status)
+                                        val tileBg = if (isUnbilled) MaterialTheme.colorScheme.surfaceVariant else statusColors.bg
+                                        val tileBorder = if (isUnbilled) MaterialTheme.colorScheme.outlineVariant else statusColors.border
+                                        val tileText = if (isUnbilled) MaterialTheme.colorScheme.onSurfaceVariant else statusColors.text
 
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .background(statusColors.bg)
+                                                .background(tileBg)
                                                 .border(
                                                     width = if (isSelected) 2.5.dp else 1.dp,
-                                                    color = if (isSelected) BrandAccent else statusColors.border,
+                                                    color = if (isSelected) BrandAccent else tileBorder,
                                                     shape = RoundedCornerShape(8.dp)
                                                 )
                                                 .clickable { selectedStudentMonth = m.month }
@@ -395,25 +403,29 @@ fun FeesScreen(
                                                     text = m.month.take(3).uppercase(),
                                                     fontWeight = FontWeight.ExtraBold,
                                                     fontSize = 13.sp,
-                                                    color = statusColors.text
+                                                    color = tileText
                                                 )
                                                 
-                                                when (m.status.lowercase()) {
-                                                    "paid" -> {
-                                                        Text("Paid", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = statusColors.text)
-                                                        Text("₹${m.amountPaid.toInt()}", fontSize = 10.sp, fontWeight = FontWeight.Medium, color = statusColors.text)
+                                                when {
+                                                    m.status.equals("paid", ignoreCase = true) -> {
+                                                        Text("Paid", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = tileText)
+                                                        Text("₹${m.amountPaid.toInt()}", fontSize = 10.sp, fontWeight = FontWeight.Medium, color = tileText)
                                                     }
-                                                    "partially paid" -> {
-                                                        Text("Partial", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = statusColors.text)
-                                                        Text("Due: ₹${(m.amount - m.amountPaid - m.adjustedAmount).toInt()}", fontSize = 10.sp, color = statusColors.text)
+                                                    m.status.equals("partially paid", ignoreCase = true) -> {
+                                                        Text("Partial", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = tileText)
+                                                        Text("Due: ₹${(m.amount - m.amountPaid - m.adjustedAmount).toInt()}", fontSize = 10.sp, color = tileText)
                                                     }
-                                                    "adjusted / waiver", "waiver" -> {
-                                                        Text("Waived", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = statusColors.text)
-                                                        Text("₹${m.adjustedAmount.toInt()}", fontSize = 10.sp, color = statusColors.text)
+                                                    m.status.equals("adjusted / waiver", ignoreCase = true) || m.status.equals("waiver", ignoreCase = true) -> {
+                                                        Text("Waived", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = tileText)
+                                                        Text("₹${m.adjustedAmount.toInt()}", fontSize = 10.sp, color = tileText)
+                                                    }
+                                                    isUnbilled -> {
+                                                        Text("No Record", fontSize = 10.sp, fontWeight = FontWeight.Medium, color = tileText)
+                                                        Text("—", fontSize = 10.sp, color = tileText)
                                                     }
                                                     else -> {
-                                                        Text("Due", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = statusColors.text)
-                                                        Text("₹${m.amount.toInt()}", fontSize = 10.sp, color = statusColors.text)
+                                                        Text("Due", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = tileText)
+                                                        Text("₹${m.amount.toInt()}", fontSize = 10.sp, color = tileText)
                                                     }
                                                 }
                                             }
