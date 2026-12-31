@@ -61,7 +61,15 @@ fun AdminStudentsScreen(
         isLoading = true
         viewModel.getAdminStudents { result ->
             isLoading = false
-            studentsList = result.getOrElse { emptyList() }
+            result.onSuccess {
+                studentsList = it
+            }.onFailure { err ->
+                Toast.makeText(
+                    context,
+                    "Failed to load students: ${err.localizedMessage ?: "Please check your connection."}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 
@@ -104,7 +112,7 @@ fun AdminStudentsScreen(
             ExtendedFloatingActionButton(
                 text = { Text("Add Student", color = Color.White) },
                 icon = { Icon(Icons.Default.Add, contentDescription = "Add", tint = Color.White) },
-                containerColor = BrandPrimary,
+                containerColor = MaterialTheme.colorScheme.primary,
                 onClick = { showAddDialog = true }
             )
         }
@@ -131,9 +139,9 @@ fun AdminStudentsScreen(
                     },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = BrandAccent,
-                        focusedLabelColor = BrandAccent,
-                        cursorColor = BrandAccent
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        focusedLabelColor = MaterialTheme.colorScheme.primary,
+                        cursorColor = MaterialTheme.colorScheme.primary
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -153,7 +161,7 @@ fun AdminStudentsScreen(
                             onClick = { selectedClassFilter = cls },
                             label = { Text(cls, fontSize = 12.sp) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = BrandPrimary,
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = Color.White
                             )
                         )

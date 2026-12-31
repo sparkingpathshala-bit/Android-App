@@ -14,10 +14,18 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +33,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -87,7 +96,9 @@ class MainActivity : ComponentActivity() {
         splashScreen.setKeepOnScreenCondition { false }
 
         if (com.sparkingpathshala.app.security.SecurityUtils.detectSecurityThreats(this)) {
-            android.util.Log.e("SecurityCheck", "Active debugger or debug build tampering detected. Closing application.")
+            if (BuildConfig.DEBUG) {
+                android.util.Log.e("SecurityCheck", "Active debugger or debug build tampering detected. Closing application.")
+            }
             android.widget.Toast.makeText(this, "Security alert: Debugging tools detected. Please disable them to run Sparking Pathshala.", android.widget.Toast.LENGTH_LONG).show()
             finishAffinity()
             return
@@ -107,12 +118,12 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(darkTheme) {
                 window.setBackgroundDrawable(
-                    (if (darkTheme) 0xFF090D16.toInt() else android.graphics.Color.WHITE).toDrawable()
+                    (if (darkTheme) 0xFF0B1120.toInt() else android.graphics.Color.WHITE).toDrawable()
                 )
             }
 
-            var currentTab by remember { mutableStateOf(BottomBarScreen.HOME) }
-            var isDrawerOpen by remember { mutableStateOf(false) }
+            var currentTab by rememberSaveable { mutableStateOf(BottomBarScreen.HOME) }
+            var isDrawerOpen by rememberSaveable { mutableStateOf(false) }
             val navController = rememberNavController()
             val navBackStackEntry by navController.currentBackStackEntryAsState()
             val activeRoute = navBackStackEntry?.destination?.route
@@ -131,15 +142,121 @@ class MainActivity : ComponentActivity() {
                     val context = androidx.compose.ui.platform.LocalContext.current
                     val initialHasUser = remember { prefs.getBoolean("is_logged_in", false) }
 
-                    var showSplash by remember { mutableStateOf(true) }
+                    var showSplash by rememberSaveable { mutableStateOf(true) }
                     LaunchedEffect(Unit) {
-                        kotlinx.coroutines.delay(1200L)
-                        showSplash = false
+                        if (showSplash) {
+                            kotlinx.coroutines.delay(1200L)
+                            showSplash = false
+                        }
                     }
                     
                     val authViewModel: AuthViewModel = viewModel(factory = factory)
                     val dashboardViewModel: DashboardViewModel = viewModel(factory = factory)
                     val currentUser by authViewModel.currentUser.collectAsState()
+                    val mustChangePassword by com.sparkingpathshala.app.core.AuthSessionManager.mustChangePassword.collectAsState()
+
+                    LaunchedEffect(currentUser?.id) {
+                        com.sparkingpathshala.app.core.AuthSessionManager.restoreMustChangePassword(context, currentUser?.id)
+                    }
+
+                    // Mandatory first-login temporary password change gate
+                    if (currentUser != null && !currentUser.isGuest() && mustChangePassword) {
+                        var tempPwd by remember { mutableStateOf("") }
+                        var newPwd by remember { mutableStateOf("") }
+                        var confirmPwd by remember { mutableStateOf("") }
+                        var saving by remember { mutableStateOf(false) }
+                        var pwdError by remember { mutableStateOf<String?>(null) }
+
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { /* Non-dismissible until temporary password is changed */ },
+                            title = {
+                                androidx.compose.material3.Text(
+                                    "Change Temporary Password",
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                                )
+                            },
+                            text = {
+                                androidx.compose.foundation.layout.Column(
+                                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)
+                                ) {
+                                    androidx.compose.material3.Text(
+                                        "For your security, please replace the temporary password emailed to you before continuing.",
+                                        fontSize = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    com.sparkingpathshala.app.ui.theme.AppTextField(
+                                        value = tempPwd,
+                                        onValueChange = { tempPwd = it; pwdError = null },
+                                        placeholderText = "Temporary Password",
+                                        leadingIcon = androidx.compose.material.icons.Icons.Default.Lock,
+                                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    com.sparkingpathshala.app.ui.theme.AppTextField(
+                                        value = newPwd,
+                                        onValueChange = { newPwd = it; pwdError = null },
+                                        placeholderText = "New Password (8+ chars, letter + digit)",
+                                        leadingIcon = androidx.compose.material.icons.Icons.Default.Key,
+                                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    com.sparkingpathshala.app.ui.theme.AppTextField(
+                                        value = confirmPwd,
+                                        onValueChange = { confirmPwd = it; pwdError = null },
+                                        placeholderText = "Confirm New Password",
+                                        leadingIcon = androidx.compose.material.icons.Icons.Default.VerifiedUser,
+                                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    pwdError?.let {
+                                        androidx.compose.material3.Text(
+                                            it,
+                                            color = MaterialTheme.colorScheme.error,
+                                            fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp)
+                                        )
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                com.sparkingpathshala.app.ui.theme.AppPrimaryButton(
+                                    text = if (saving) "Updating..." else "Update Password",
+                                    enabled = !saving,
+                                    onClick = {
+                                        if (tempPwd.isBlank()) {
+                                            pwdError = "Enter your temporary password."
+                                            return@AppPrimaryButton
+                                        }
+                                        val check = AuthViewModel.validateSignupPassword(newPwd, confirmPwd)
+                                        if (check != null) {
+                                            pwdError = check
+                                            return@AppPrimaryButton
+                                        }
+                                        saving = true
+                                        dashboardViewModel.updatePassword(tempPwd.trim(), newPwd.trim()) { res ->
+                                            saving = false
+                                            res.onSuccess {
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    "Password updated successfully!",
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                            }.onFailure { err ->
+                                                pwdError = err.localizedMessage ?: "Failed to update password."
+                                            }
+                                        }
+                                    }
+                                )
+                            },
+                            dismissButton = {
+                                androidx.compose.material3.TextButton(
+                                    enabled = !saving,
+                                    onClick = { authViewModel.logout() }
+                                ) {
+                                    androidx.compose.material3.Text("Logout")
+                                }
+                            }
+                        )
+                    }
 
                     // Screenshot / screen capture & Android 14+ accessibility scraping guard
                     LaunchedEffect(activeRoute, currentTab, currentUser?.role) {
@@ -202,22 +319,27 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    AnimatedVisibility(
-                        visible = showSplash,
-                        enter = fadeIn(tween(150)),
-                        exit = fadeOut(tween(300))
-                    ) {
-                        SparkingSplashScreen()
-                    }
-
-                    if (!showSplash) {
+                    // Compose NavHost immediately behind the splash overlay so cold-start navigation is ready on frame 1
+                    androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
                         NavHost(
                             navController = navController,
                             startDestination = if (initialHasUser) Screen.Dashboard.route else Screen.Login.route,
-                            enterTransition = { fadeIn(animationSpec = tween(120, easing = LinearOutSlowInEasing)) },
-                            exitTransition = { fadeOut(animationSpec = tween(90, easing = FastOutLinearInEasing)) },
-                            popEnterTransition = { fadeIn(animationSpec = tween(120, easing = LinearOutSlowInEasing)) },
-                            popExitTransition = { fadeOut(animationSpec = tween(90, easing = FastOutLinearInEasing)) }
+                            enterTransition = {
+                                slideInHorizontally(animationSpec = tween(220, easing = LinearOutSlowInEasing)) { it / 12 } +
+                                    fadeIn(animationSpec = tween(180, easing = LinearOutSlowInEasing))
+                            },
+                            exitTransition = {
+                                slideOutHorizontally(animationSpec = tween(180, easing = FastOutLinearInEasing)) { -it / 16 } +
+                                    fadeOut(animationSpec = tween(120, easing = FastOutLinearInEasing))
+                            },
+                            popEnterTransition = {
+                                slideInHorizontally(animationSpec = tween(200, easing = LinearOutSlowInEasing)) { -it / 16 } +
+                                    fadeIn(animationSpec = tween(160, easing = LinearOutSlowInEasing))
+                            },
+                            popExitTransition = {
+                                slideOutHorizontally(animationSpec = tween(200, easing = FastOutLinearInEasing)) { it / 12 } +
+                                    fadeOut(animationSpec = tween(140, easing = FastOutLinearInEasing))
+                            }
                         ) {
                         composable(Screen.Login.route) {
                             LoginScreen(
@@ -285,8 +407,9 @@ class MainActivity : ComponentActivity() {
                                 AnimatedContent(
                                     targetState = currentTab,
                                     transitionSpec = {
-                                        fadeIn(animationSpec = tween(140, easing = LinearOutSlowInEasing))
-                                            .togetherWith(fadeOut(animationSpec = tween(90, easing = FastOutLinearInEasing)))
+                                        (fadeIn(animationSpec = tween(180, easing = LinearOutSlowInEasing)) +
+                                            scaleIn(initialScale = 0.985f, animationSpec = tween(180, easing = LinearOutSlowInEasing)))
+                                            .togetherWith(fadeOut(animationSpec = tween(110, easing = FastOutLinearInEasing)))
                                     },
                                     label = "TabSwitchTransition"
                                 ) { activeTab ->
@@ -677,7 +800,17 @@ class MainActivity : ComponentActivity() {
                                 viewModel = dashboardViewModel,
                                 onBack = { navController.popBackStack() },
                                 onNavigateToStudyMaterial = {
-                                    navController.popBackStack()
+                                    currentTab = BottomBarScreen.MATERIAL
+                                    val returnedToDashboard = navController.popBackStack(
+                                        Screen.Dashboard.route,
+                                        inclusive = false
+                                    )
+                                    if (!returnedToDashboard) {
+                                        navController.navigate(Screen.Dashboard.route) {
+                                            popUpTo(0) { inclusive = true }
+                                            launchSingleTop = true
+                                        }
+                                    }
                                 },
                                 onNavigateToHomework = {
                                     navController.navigate(Screen.Homework.route)
@@ -690,6 +823,14 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+
+                        AnimatedVisibility(
+                            visible = showSplash,
+                            enter = fadeIn(tween(120)),
+                            exit = fadeOut(tween(280))
+                        ) {
+                            SparkingSplashScreen()
+                        }
                 }
             }
         }

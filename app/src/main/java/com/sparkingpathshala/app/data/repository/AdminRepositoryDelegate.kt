@@ -49,7 +49,17 @@ internal class AdminRepositoryDelegate(
         try {
             val token = support.getAuthToken()
             if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
-            Result.success(api.getAdminStudents(token, page = 1, limit = 100).students)
+            val pageSize = 100
+            val maxPages = 10
+            val collected = mutableListOf<AdminStudentInfo>()
+            var page = 1
+            while (page <= maxPages) {
+                val batch = api.getAdminStudents(token, page = page, limit = pageSize).students
+                collected.addAll(batch)
+                if (batch.size < pageSize) break
+                page++
+            }
+            Result.success(collected.distinctBy { it.id })
         } catch (e: Exception) {
             support.safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
@@ -59,7 +69,17 @@ internal class AdminRepositoryDelegate(
         try {
             val token = support.getAuthToken()
             if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
-            Result.success(api.getAdminRecords(token, type, page = 1, limit = 100).records)
+            val pageSize = 100
+            val maxPages = 10
+            val collected = mutableListOf<AdminRecord>()
+            var page = 1
+            while (page <= maxPages) {
+                val batch = api.getAdminRecords(token, type, page = page, limit = pageSize).records
+                collected.addAll(batch)
+                if (batch.size < pageSize) break
+                page++
+            }
+            Result.success(collected.distinctBy { it.id })
         } catch (e: Exception) {
             support.safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
@@ -308,6 +328,241 @@ internal class AdminRepositoryDelegate(
         }
     }
 
+    suspend fun getAdmissionFormMeta(): Result<com.sparkingpathshala.app.data.remote.FormMetaResponse> =
+        withContext(Dispatchers.IO) {
+            try {
+                Result.success(api.getAdmissionFormMeta())
+            } catch (e: Exception) {
+                support.safeFailure(e, "Unable to initialize secure form token. Please check your connection.")
+            }
+        }
+
+    suspend fun submitCoachingAdmission(
+        context: Context,
+        studentName: String,
+        dob: String,
+        fatherName: String,
+        motherName: String,
+        classSelection: String,
+        schoolName: String,
+        permanentAddress: String,
+        mobile: String,
+        altMobile: String,
+        email: String,
+        marksheetType: String,
+        marksheetValue: String,
+        termsAccepted: Boolean,
+        photoUri: Uri?,
+        signatureUri: Uri?,
+        formToken: String,
+        turnstileToken: String = ""
+    ): Result<String> = withContext(Dispatchers.IO) {
+        with(support) {
+            try {
+                val fields = mapOf(
+                    "studentName" to com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(studentName, 100).toPlainTextBody(),
+                    "dob" to dob.trim().toPlainTextBody(),
+                    "fatherName" to com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(fatherName, 100).toPlainTextBody(),
+                    "motherName" to com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(motherName, 100).toPlainTextBody(),
+                    "classSelection" to com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(classSelection, 60).toPlainTextBody(),
+                    "schoolName" to com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(schoolName, 160).toPlainTextBody(),
+                    "permanentAddress" to com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(permanentAddress, 500).toPlainTextBody(),
+                    "mobile" to com.sparkingpathshala.app.security.SecurityUtils.sanitizeMobile(mobile).toPlainTextBody(),
+                    "altMobile" to com.sparkingpathshala.app.security.SecurityUtils.sanitizeMobile(altMobile).toPlainTextBody(),
+                    "email" to com.sparkingpathshala.app.security.SecurityUtils.sanitizeEmail(email).toPlainTextBody(),
+                    "marksheetType" to marksheetType.trim().toPlainTextBody(),
+                    "marksheetValue" to marksheetValue.trim().toPlainTextBody(),
+                    "termsAccepted" to termsAccepted.toString().toPlainTextBody(),
+                    "formToken" to formToken.toPlainTextBody(),
+                    "turnstileToken" to turnstileToken.toPlainTextBody(),
+                    "website_url" to "".toPlainTextBody()
+                )
+                val photoPart = photoUri?.let {
+                    FileUtils.createStreamingMultipartPart(context, "photo", it).getOrElse { err ->
+                        return@withContext safeFailure(err, "Unable to attach passport photo.")
+                    }
+                }
+                val signaturePart = signatureUri?.let {
+                    FileUtils.createStreamingMultipartPart(context, "signature", it).getOrElse { err ->
+                        return@withContext safeFailure(err, "Unable to attach parent signature.")
+                    }
+                }
+                val response = api.submitCoachingAdmission(fields, photoPart, signaturePart)
+                val ref = response.referenceCode?.takeIf { it.isNotBlank() } ?: "SUBMITTED"
+                Result.success(ref)
+            } catch (e: retrofit2.HttpException) {
+                val msg = com.sparkingpathshala.app.security.SecurityUtils.extractSafeHttpErrorMessage(
+                    e,
+                    when (e.code()) {
+                        409 -> "A registration with this email or mobile already exists."
+                        429 -> "Too many attempts. Please wait a minute and try again."
+                        else -> "Could not submit the admission form. Please check your details."
+                    }
+                )
+                Result.failure(Exception(msg))
+            } catch (e: Exception) {
+                safeFailure(e, "Could not submit admission form. Please check your connection.")
+            }
+        }
+    }
+
+    suspend fun submitAiCourseRegistration(
+        request: com.sparkingpathshala.app.data.remote.AiCourseRegistrationRequest
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val sanitized = request.copy(
+                studentName = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(request.studentName, 100),
+                schoolName = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(request.schoolName, 160),
+                parentName = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(request.parentName, 100),
+                mobile = com.sparkingpathshala.app.security.SecurityUtils.sanitizeMobile(request.mobile),
+                email = com.sparkingpathshala.app.security.SecurityUtils.sanitizeEmail(request.email),
+                websiteUrl = ""
+            )
+            val response = api.submitAiCourseRegistration(sanitized)
+            val ref = response.referenceCode?.takeIf { it.isNotBlank() } ?: "AI-SUBMITTED"
+            Result.success(ref)
+        } catch (e: retrofit2.HttpException) {
+            val msg = com.sparkingpathshala.app.security.SecurityUtils.extractSafeHttpErrorMessage(
+                e,
+                when (e.code()) {
+                    409 -> "Already registered with this email (or mobile limit of 2 siblings reached)."
+                    429 -> "Too many attempts. Please wait a minute and try again."
+                    else -> "Could not submit AI course registration. Please check your details."
+                }
+            )
+            Result.failure(Exception(msg))
+        } catch (e: Exception) {
+            support.safeFailure(e, "Could not submit AI course registration. Please check your connection.")
+        }
+    }
+
+    suspend fun getAdminAdmissions(
+        status: String? = null,
+        type: String? = null
+    ): Result<List<com.sparkingpathshala.app.data.remote.AdminAdmissionItem>> = withContext(Dispatchers.IO) {
+        try {
+            val token = support.getAuthToken()
+            if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
+            val fetchAdmissions = type == null || !type.contains("ai", ignoreCase = true)
+            val fetchAi = type == null || type.contains("ai", ignoreCase = true)
+
+            val admissionsRes = if (fetchAdmissions) {
+                runCatching {
+                    val raw = api.getAdminAdmissions(token, status, type).string().trim()
+                    parseAdminAdmissionsJson(raw, defaultFormType = "admission")
+                }
+            } else null
+
+            val aiRes = if (fetchAi) {
+                runCatching {
+                    val raw = api.getAdminAiRegistrations(token, status).string().trim()
+                    parseAdminAdmissionsJson(raw, defaultFormType = "ai_course")
+                }
+            } else null
+
+            val anySuccess = (admissionsRes?.isSuccess == true) || (aiRes?.isSuccess == true)
+            if (!anySuccess) {
+                val err = admissionsRes?.exceptionOrNull() ?: aiRes?.exceptionOrNull()
+                return@withContext Result.failure(err ?: Exception("Failed to load form applications."))
+            }
+
+            val combined = buildList {
+                admissionsRes?.getOrNull()?.let(::addAll)
+                aiRes?.getOrNull()?.let(::addAll)
+            }.distinctBy { "${it.formType.orEmpty().lowercase()}:${it.id}" }
+
+            Result.success(combined)
+        } catch (e: Exception) {
+            support.safeFailure(e, "Failed to load admission applications.")
+        }
+    }
+
+    suspend fun approveAdmission(id: String): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val token = support.getAuthToken()
+            if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
+            val res = api.approveAdmission(token, id)
+            Result.success(res.message.ifBlank { "Approved! Login ID & temporary password emailed." })
+        } catch (e: Exception) {
+            support.safeFailure(e, "Approval failed. Please retry.")
+        }
+    }
+
+    suspend fun rejectAdmission(id: String, reason: String): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val token = support.getAuthToken()
+            if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
+            val cleanReason = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(reason, 500)
+            val res = api.rejectAdmission(token, id, com.sparkingpathshala.app.data.remote.RejectAdmissionRequest(cleanReason))
+            Result.success(res.message.ifBlank { "Application rejected with note." })
+        } catch (e: Exception) {
+            support.safeFailure(e, "Rejection failed. Please retry.")
+        }
+    }
+
+    suspend fun approveAiRegistration(id: String): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val token = support.getAuthToken()
+            if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
+            val res = api.approveAiRegistration(token, id)
+            Result.success(res.message.ifBlank { "AI course seat confirmed! Confirmation email sent." })
+        } catch (e: Exception) {
+            support.safeFailure(e, "AI course approval failed. Please retry.")
+        }
+    }
+
+    suspend fun rejectAiRegistration(id: String, reason: String): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val token = support.getAuthToken()
+            if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
+            val cleanReason = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(reason, 500)
+            val res = api.rejectAiRegistration(token, id, com.sparkingpathshala.app.data.remote.RejectAdmissionRequest(cleanReason))
+            Result.success(res.message.ifBlank { "AI course registration rejected." })
+        } catch (e: Exception) {
+            support.safeFailure(e, "AI course rejection failed. Please retry.")
+        }
+    }
+
+    suspend fun resendAdmissionCredentials(id: String): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val token = support.getAuthToken()
+            if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
+            val res = api.resendAdmissionCredentials(token, id)
+            Result.success(res.message.ifBlank { "Credentials resent via email." })
+        } catch (e: Exception) {
+            support.safeFailure(e, "Unable to resend credentials.")
+        }
+    }
+
+    suspend fun submitEnquiry(
+        request: com.sparkingpathshala.app.data.remote.SubmitEnquiryRequest
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val sanitized = request.copy(
+                name = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(request.name, 100),
+                email = com.sparkingpathshala.app.security.SecurityUtils.sanitizeEmail(request.email),
+                mobile = com.sparkingpathshala.app.security.SecurityUtils.sanitizeMobile(request.mobile),
+                classSelection = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(request.classSelection, 60),
+                subject = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(request.subject, 80),
+                message = com.sparkingpathshala.app.security.SecurityUtils.sanitizeInput(request.message, 1500)
+            )
+            val response = api.submitEnquiry(sanitized)
+            Result.success(response.message.ifBlank { "Form submitted successfully! Our team will contact you shortly." })
+        } catch (e: retrofit2.HttpException) {
+            val fallback = if (e.code() == 404 || e.code() == 405) {
+                "Online form endpoint is unavailable right now. Please submit at sparkingpathshala.in or call +91-8383967339."
+            } else {
+                com.sparkingpathshala.app.security.SecurityUtils.extractSafeHttpErrorMessage(
+                    e,
+                    "Unable to submit form right now. Please try again or call +91-8383967339."
+                )
+            }
+            Result.failure(Exception(fallback))
+        } catch (e: Exception) {
+            support.safeFailure(e, "Unable to submit form. Please check your connection and try again.")
+        }
+    }
+
     suspend fun getAdminEnquiries(): Result<List<EnquiryInfo>> = withContext(Dispatchers.IO) {
         try {
             val token = support.getAuthToken()
@@ -462,5 +717,28 @@ internal class AdminRepositoryDelegate(
         } catch (e: Exception) {
             support.safeFailure(e, "Operation failed. Please check your connection and try again.")
         }
+    }
+}
+
+internal fun parseAdminAdmissionsJson(
+    raw: String,
+    defaultFormType: String
+): List<com.sparkingpathshala.app.data.remote.AdminAdmissionItem> {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return emptyList()
+    val gson = Gson()
+    val items: List<com.sparkingpathshala.app.data.remote.AdminAdmissionItem> = if (trimmed.startsWith("[")) {
+        val listType = object : TypeToken<List<com.sparkingpathshala.app.data.remote.AdminAdmissionItem>>() {}.type
+        gson.fromJson(trimmed, listType)
+    } else {
+        val resp = gson.fromJson(trimmed, com.sparkingpathshala.app.data.remote.AdminAdmissionsResponse::class.java)
+        resp?.applications
+            ?: resp?.registrations
+            ?: resp?.admissions
+            ?: resp?.items
+            ?: emptyList()
+    }
+    return items.map { item ->
+        if (item.formType.isNullOrBlank()) item.copy(formType = defaultFormType) else item
     }
 }

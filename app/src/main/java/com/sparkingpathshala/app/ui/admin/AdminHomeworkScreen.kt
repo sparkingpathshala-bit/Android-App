@@ -134,7 +134,7 @@ fun AdminHomeworkScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { showUploadDialog = true },
-                containerColor = BrandPrimary,
+                containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = Color.White,
                 icon = { Icon(Icons.Default.UploadFile, contentDescription = null) },
                 text = { Text("New Homework") }
@@ -152,8 +152,8 @@ fun AdminHomeworkScreen(
             if (isSyncing) {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth(),
-                    color = BrandPrimary,
-                    trackColor = BrandPrimary.copy(alpha = 0.15f)
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
                 )
             }
 

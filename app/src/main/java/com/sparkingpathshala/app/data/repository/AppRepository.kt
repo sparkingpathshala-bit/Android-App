@@ -92,6 +92,8 @@ interface AppRepository {
     suspend fun sendGuardianOtp(parentsMobile: String, studentEmail: String): Result<String>
     suspend fun verifyGuardianOtp(parentsMobile: String, otp: String): Result<String>
     suspend fun logout()
+    suspend fun resendSignupVerification(email: String): Result<String> =
+        Result.failure(UnsupportedOperationException("Resend verification unavailable"))
     suspend fun forgotPassword(email: String): Result<String>
     suspend fun refreshSessionToken(refreshToken: String): Result<String> = Result.failure(UnsupportedOperationException("Token refresh unavailable"))
     suspend fun deleteAccount(): Result<Unit>
@@ -110,7 +112,7 @@ interface AppRepository {
     suspend fun syncAttendance(): Result<Unit>
 
     fun getStudyMaterials(): Flow<List<StudyMaterialEntity>>
-    suspend fun syncStudyMaterials(): Result<Unit>
+    suspend fun syncStudyMaterials(forceRefresh: Boolean = false): Result<Unit>
     suspend fun downloadMaterial(context: Context, materialId: String): Result<Unit>
     suspend fun deleteDownloadedMaterial(materialId: String)
     suspend fun deleteDownloadedHomework(homeworkId: String)
@@ -167,6 +169,41 @@ interface AppRepository {
     suspend fun updateStudentStatus(id: String, status: String): Result<Unit>
     suspend fun updateStudent(id: String, request: UpdateStudentRequest): Result<Unit>
 
+    suspend fun submitEnquiry(request: com.sparkingpathshala.app.data.remote.SubmitEnquiryRequest): Result<String>
+    suspend fun getAdmissionFormMeta(): Result<com.sparkingpathshala.app.data.remote.FormMetaResponse> =
+        Result.success(com.sparkingpathshala.app.data.remote.FormMetaResponse())
+    suspend fun submitCoachingAdmission(
+        context: Context,
+        studentName: String,
+        dob: String,
+        fatherName: String,
+        motherName: String,
+        classSelection: String,
+        schoolName: String,
+        permanentAddress: String,
+        mobile: String,
+        altMobile: String,
+        email: String,
+        marksheetType: String,
+        marksheetValue: String,
+        termsAccepted: Boolean,
+        photoUri: Uri?,
+        signatureUri: Uri?,
+        formToken: String,
+        turnstileToken: String = ""
+    ): Result<String> = Result.failure(UnsupportedOperationException("Admissions API unavailable"))
+    suspend fun submitAiCourseRegistration(
+        request: com.sparkingpathshala.app.data.remote.AiCourseRegistrationRequest
+    ): Result<String> = Result.failure(UnsupportedOperationException("AI Course API unavailable"))
+    suspend fun getAdminAdmissions(
+        status: String? = null,
+        type: String? = null
+    ): Result<List<com.sparkingpathshala.app.data.remote.AdminAdmissionItem>> = Result.success(emptyList())
+    suspend fun approveAdmission(id: String): Result<String> = Result.failure(UnsupportedOperationException("Admissions API unavailable"))
+    suspend fun rejectAdmission(id: String, reason: String): Result<String> = Result.failure(UnsupportedOperationException("Admissions API unavailable"))
+    suspend fun approveAiRegistration(id: String): Result<String> = Result.failure(UnsupportedOperationException("AI Course API unavailable"))
+    suspend fun rejectAiRegistration(id: String, reason: String): Result<String> = Result.failure(UnsupportedOperationException("AI Course API unavailable"))
+    suspend fun resendAdmissionCredentials(id: String): Result<String> = Result.failure(UnsupportedOperationException("Admissions API unavailable"))
     suspend fun getAdminEnquiries(): Result<List<EnquiryInfo>>
     fun listenToEnquiriesStream(onUpdate: () -> Unit): Call?
     suspend fun updateAdminEnquiry(id: String, request: UpdateEnquiryRequest): Result<Unit>
@@ -272,6 +309,7 @@ class AppRepositoryImpl(
     override suspend fun sendGuardianOtp(parentsMobile: String, studentEmail: String): Result<String> = auth.sendGuardianOtp(parentsMobile, studentEmail)
     override suspend fun verifyGuardianOtp(parentsMobile: String, otp: String): Result<String> = auth.verifyGuardianOtp(parentsMobile, otp)
     override suspend fun logout() = auth.logout()
+    override suspend fun resendSignupVerification(email: String): Result<String> = auth.resendSignupVerification(email)
     override suspend fun forgotPassword(email: String): Result<String> = auth.forgotPassword(email)
     override suspend fun refreshSessionToken(refreshToken: String): Result<String> = auth.refreshSessionToken(refreshToken)
     override suspend fun deleteAccount(): Result<Unit> = auth.deleteAccount()
@@ -289,7 +327,7 @@ class AppRepositoryImpl(
     override suspend fun syncAttendance(): Result<Unit> = academic.syncDashboard()
 
     override fun getStudyMaterials(): Flow<List<StudyMaterialEntity>> = libraryHomework.getStudyMaterials()
-    override suspend fun syncStudyMaterials(): Result<Unit> = libraryHomework.syncStudyMaterials()
+    override suspend fun syncStudyMaterials(forceRefresh: Boolean): Result<Unit> = libraryHomework.syncStudyMaterials(forceRefresh)
     override suspend fun downloadMaterial(context: Context, materialId: String): Result<Unit> = libraryHomework.downloadMaterial(context, materialId)
     override suspend fun deleteDownloadedMaterial(materialId: String) = libraryHomework.deleteDownloadedMaterial(materialId)
     override fun getAllHomework(): Flow<List<HomeworkEntity>> = libraryHomework.getAllHomework()
@@ -399,6 +437,44 @@ class AppRepositoryImpl(
     override suspend fun deleteStudent(id: String): Result<Unit> = admin.deleteStudent(id)
     override suspend fun updateStudentStatus(id: String, status: String): Result<Unit> = admin.updateStudentStatus(id, status)
     override suspend fun updateStudent(id: String, request: UpdateStudentRequest): Result<Unit> = admin.updateStudent(id, request)
+    override suspend fun submitEnquiry(request: com.sparkingpathshala.app.data.remote.SubmitEnquiryRequest): Result<String> = admin.submitEnquiry(request)
+    override suspend fun getAdmissionFormMeta(): Result<com.sparkingpathshala.app.data.remote.FormMetaResponse> = admin.getAdmissionFormMeta()
+    override suspend fun submitCoachingAdmission(
+        context: Context,
+        studentName: String,
+        dob: String,
+        fatherName: String,
+        motherName: String,
+        classSelection: String,
+        schoolName: String,
+        permanentAddress: String,
+        mobile: String,
+        altMobile: String,
+        email: String,
+        marksheetType: String,
+        marksheetValue: String,
+        termsAccepted: Boolean,
+        photoUri: Uri?,
+        signatureUri: Uri?,
+        formToken: String,
+        turnstileToken: String
+    ): Result<String> = admin.submitCoachingAdmission(
+        context, studentName, dob, fatherName, motherName, classSelection, schoolName,
+        permanentAddress, mobile, altMobile, email, marksheetType, marksheetValue,
+        termsAccepted, photoUri, signatureUri, formToken, turnstileToken
+    )
+    override suspend fun submitAiCourseRegistration(
+        request: com.sparkingpathshala.app.data.remote.AiCourseRegistrationRequest
+    ): Result<String> = admin.submitAiCourseRegistration(request)
+    override suspend fun getAdminAdmissions(
+        status: String?,
+        type: String?
+    ): Result<List<com.sparkingpathshala.app.data.remote.AdminAdmissionItem>> = admin.getAdminAdmissions(status, type)
+    override suspend fun approveAdmission(id: String): Result<String> = admin.approveAdmission(id)
+    override suspend fun rejectAdmission(id: String, reason: String): Result<String> = admin.rejectAdmission(id, reason)
+    override suspend fun approveAiRegistration(id: String): Result<String> = admin.approveAiRegistration(id)
+    override suspend fun rejectAiRegistration(id: String, reason: String): Result<String> = admin.rejectAiRegistration(id, reason)
+    override suspend fun resendAdmissionCredentials(id: String): Result<String> = admin.resendAdmissionCredentials(id)
     override suspend fun getAdminEnquiries(): Result<List<EnquiryInfo>> = admin.getAdminEnquiries()
     override fun listenToEnquiriesStream(onUpdate: () -> Unit): Call = admin.listenToEnquiriesStream(onUpdate)
     override suspend fun updateAdminEnquiry(id: String, request: UpdateEnquiryRequest): Result<Unit> = admin.updateAdminEnquiry(id, request)

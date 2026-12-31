@@ -4,8 +4,11 @@ import android.content.Context
 import androidx.core.content.edit
 import com.sparkingpathshala.app.data.local.AppDatabase
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.Cache
@@ -19,6 +22,34 @@ object AuthSessionManager {
 
     private val _sessionExpiredEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val sessionExpiredEvent: SharedFlow<Unit> = _sessionExpiredEvent.asSharedFlow()
+
+    private val _mustChangePassword = MutableStateFlow(false)
+    val mustChangePassword: StateFlow<Boolean> = _mustChangePassword.asStateFlow()
+
+    fun setMustChangePassword(context: Context?, userId: String?, required: Boolean) {
+        _mustChangePassword.value = required
+        if (context != null && !userId.isNullOrBlank()) {
+            val suffix = com.sparkingpathshala.app.security.SecurityUtils.opaquePrefsKeySuffix(userId)
+            runCatching {
+                context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)?.edit {
+                    putBoolean("must_change_password_$suffix", required)
+                }
+            }
+        }
+    }
+
+    fun restoreMustChangePassword(context: Context?, userId: String?) {
+        if (context == null || userId.isNullOrBlank()) {
+            _mustChangePassword.value = false
+            return
+        }
+        val suffix = com.sparkingpathshala.app.security.SecurityUtils.opaquePrefsKeySuffix(userId)
+        val required = runCatching {
+            context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+                ?.getBoolean("must_change_password_$suffix", false)
+        }.getOrNull() ?: false
+        _mustChangePassword.value = required
+    }
 
     private val sessionClearMutex = Mutex()
     private val expiryHandlingActive = AtomicBoolean(false)

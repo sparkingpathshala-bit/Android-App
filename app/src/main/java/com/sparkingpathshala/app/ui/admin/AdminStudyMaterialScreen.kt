@@ -76,7 +76,15 @@ fun AdminStudyMaterialScreen(
 
     LaunchedEffect(Unit) {
         viewModel.getAdminStudents { result ->
-            studentsList = result.getOrElse { emptyList() }
+            result.onSuccess {
+                studentsList = it
+            }.onFailure { err ->
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        "Unable to load student email list: ${err.localizedMessage ?: "Check connection"}"
+                    )
+                }
+            }
         }
     }
 

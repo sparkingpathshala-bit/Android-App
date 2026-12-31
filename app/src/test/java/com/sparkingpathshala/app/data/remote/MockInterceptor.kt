@@ -1326,6 +1326,28 @@ class MockInterceptor(private val useMock: Boolean = true) : Interceptor {
                 }
                 """.trimIndent()
             }
+            path.endsWith("api/enquiries") && request.method == "POST" -> {
+                val body = try {
+                    gson.fromJson(requestBodyString, Map::class.java)
+                } catch (_: Exception) {
+                    emptyMap<String, Any>()
+                }
+                val id = "enq_${System.currentTimeMillis()}"
+                val newEnq = EnquiryInfo(
+                    id = id,
+                    name = (body["name"] as? String).orEmpty(),
+                    email = (body["email"] as? String).orEmpty(),
+                    mobile = (body["mobile"] as? String).orEmpty(),
+                    classSelection = (body["class"] as? String).orEmpty(),
+                    subject = body["subject"] as? String,
+                    message = (body["message"] as? String).orEmpty(),
+                    status = "pending",
+                    remarks = null,
+                    createdAt = "2026-12-31T10:00:00Z"
+                )
+                enquiriesList.add(0, newEnq)
+                gson.toJson(mapOf("message" to "Application submitted successfully!"))
+            }
             path.endsWith("api/enquiries") || path.endsWith("api/admin/enquiries") -> {
                 val list = enquiriesList.map { enq ->
                     mapOf(

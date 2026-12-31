@@ -70,8 +70,15 @@ fun AdminQuizzesScreen(
             java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.US).apply {
                 timeZone = java.util.TimeZone.getDefault()
             }.format(java.util.Date())
-        } catch (e: Exception) {
-            "20/06/2026"
+        } catch (_: Exception) {
+            val cal = java.util.Calendar.getInstance()
+            String.format(
+                java.util.Locale.US,
+                "%02d/%02d/%04d",
+                cal.get(java.util.Calendar.DAY_OF_MONTH),
+                cal.get(java.util.Calendar.MONTH) + 1,
+                cal.get(java.util.Calendar.YEAR)
+            )
         }
     }
     val defaultTime = remember {
@@ -145,8 +152,16 @@ fun AdminQuizzesScreen(
         isLoading = true
         selectedQuizIds.clear()
         viewModel.getAdminQuizzes { result ->
-            quizzes = result.getOrElse { emptyList() }
             isLoading = false
+            result.onSuccess {
+                quizzes = it
+            }.onFailure { err ->
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        "Failed to load quizzes: ${err.localizedMessage ?: "Please check your connection."}"
+                    )
+                }
+            }
         }
     }
 

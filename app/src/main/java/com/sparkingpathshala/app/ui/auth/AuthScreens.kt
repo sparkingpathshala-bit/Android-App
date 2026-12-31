@@ -42,9 +42,25 @@ fun LoginScreen(
     var password by rememberSaveable { mutableStateOf("") }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var showForgotPasswordDialog by remember { mutableStateOf(false) }
+    var showAdmissionFormDialog by remember { mutableStateOf(false) }
+    var showAiCourseFormDialog by remember { mutableStateOf(false) }
     var forgotEmail by rememberSaveable { mutableStateOf("") }
     var forgotSending by remember { mutableStateOf(false) }
     var forgotFeedback by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+
+    if (showAdmissionFormDialog) {
+        AdmissionRegistrationDialog(
+            viewModel = viewModel,
+            onDismiss = { showAdmissionFormDialog = false }
+        )
+    }
+
+    if (showAiCourseFormDialog) {
+        FreeAiCourseDialog(
+            viewModel = viewModel,
+            onDismiss = { showAiCourseFormDialog = false }
+        )
+    }
 
     if (showForgotPasswordDialog) {
         AlertDialog(
@@ -270,13 +286,43 @@ fun LoginScreen(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     if (uiState is AuthUiState.Error) {
-                        Text(
-                            text = (uiState as AuthUiState.Error).message,
-                            color = StatusError,
-                            fontSize = 14.sp,
-                            textAlign = TextAlign.Center,
+                        val errMsg = (uiState as AuthUiState.Error).message
+                        val needsEmailVerification = errMsg.contains("verify", ignoreCase = true) ||
+                            errMsg.contains("verification", ignoreCase = true)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.padding(bottom = 12.dp)
-                        )
+                        ) {
+                            Text(
+                                text = errMsg,
+                                color = StatusError,
+                                fontSize = 14.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            if (needsEmailVerification && email.trim().contains("@")) {
+                                var isResendingLogin by remember { mutableStateOf(false) }
+                                TextButton(
+                                    enabled = !isResendingLogin,
+                                    onClick = {
+                                        isResendingLogin = true
+                                        viewModel.resendSignupVerification(email.trim()) { res ->
+                                            isResendingLogin = false
+                                            val toastText = res.getOrElse {
+                                                it.localizedMessage ?: "Could not resend verification email."
+                                            }
+                                            android.widget.Toast.makeText(context, toastText, android.widget.Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                ) {
+                                    Text(
+                                        text = if (isResendingLogin) "Sending verification email..." else "Resend Verification Email",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     if (uiState is AuthUiState.Loading) {
@@ -335,11 +381,95 @@ fun LoginScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Text(
+                        text = "QUICK FORMS",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    val primaryTone = semanticSurfaceColors(SemanticTone.PRIMARY)
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showAdmissionFormDialog = true },
+                        shape = RoundedCornerShape(14.dp),
+                        color = primaryTone.container,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, primaryTone.border)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.School, contentDescription = null, tint = primaryTone.content, modifier = Modifier.size(22.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Registration Form for Admission",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Apply for Classes 1–12 & JEE/NEET Foundation",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = primaryTone.content)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    val successTone = semanticSurfaceColors(SemanticTone.SUCCESS)
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showAiCourseFormDialog = true },
+                        shape = RoundedCornerShape(14.dp),
+                        color = successTone.container,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, successTone.border)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = successTone.content, modifier = Modifier.size(22.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Free Weekly AI Course (Class 8+)",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "FREE • 1 hour/week • Apply for seat approval",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = successTone.content)
+                        }
+                    }
                     
                     Spacer(modifier = Modifier.height(18.dp))
 
                     Text(
-                        text = "All rights reserved Sparking Pathshala 2026.",
+                        text = "All rights reserved Sparking Pathshala 2027.",
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         textAlign = TextAlign.Center
@@ -361,13 +491,13 @@ fun SignupScreen(
 ) {
     com.sparkingpathshala.app.security.SensitiveAccessibilityGuard()
     val uiState by viewModel.uiState.collectAsState()
-    val guardianOtpState by viewModel.guardianOtpState.collectAsState()
+    val pendingSignupMessage by viewModel.pendingSignupMessage.collectAsState()
+    var isResendingVerification by remember { mutableStateOf(false) }
 
     var name by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var mobile by rememberSaveable { mutableStateOf("") }
     var parentsMobile by rememberSaveable { mutableStateOf("") }
-    var guardianOtp by rememberSaveable { mutableStateOf("") }
     var isUnder18 by rememberSaveable { mutableStateOf(true) }
     var classLevel by rememberSaveable { mutableStateOf("Class 10") }
     var password by rememberSaveable { mutableStateOf("") }
@@ -399,7 +529,7 @@ fun SignupScreen(
                 }
             }
             is AuthUiState.PendingApproval -> {
-                android.widget.Toast.makeText(context, "Registration Successful! Pending Admin Approval.", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(context, "Check your email to verify your account!", android.widget.Toast.LENGTH_LONG).show()
             }
             is AuthUiState.Error -> {
                 val errorMsg = (uiState as AuthUiState.Error).message
@@ -574,7 +704,7 @@ fun SignupScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // DPDP Act §9 Age Gate & Parent/Guardian Verifiable Consent
+                    // DPDP Act Age Gate & Parent/Guardian Mobile Contact (matches live website direct consent flow)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -588,17 +718,14 @@ fun SignupScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = if (isUnder18) "Guardian mobile OTP required (DPDP §9)" else "Self-consent (18+)",
+                                text = if (isUnder18) "Parent/guardian mobile required (DPDP Act)" else "Self-consent (18+)",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Switch(
                             checked = isUnder18,
-                            onCheckedChange = {
-                                isUnder18 = it
-                                viewModel.resetGuardianOtp()
-                            }
+                            onCheckedChange = { isUnder18 = it }
                         )
                     }
 
@@ -608,90 +735,13 @@ fun SignupScreen(
                         AppTextField(
                             value = parentsMobile,
                             onValueChange = {
-                                parentsMobile = it
-                                guardianOtp = ""
-                                viewModel.resetGuardianOtp()
+                                parentsMobile = it.filter { ch -> ch.isDigit() }.take(10)
                             },
                             placeholderText = "Parent / Guardian Mobile (10 digits)",
-                            leadingIcon = Icons.Default.SupervisorAccount,
+                            leadingIcon = Icons.Default.Phone,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             modifier = Modifier.fillMaxWidth()
                         )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedButton(
-                                onClick = { viewModel.sendGuardianOtp(parentsMobile, email) },
-                                enabled = guardianOtpState !is GuardianOtpUiState.Sending &&
-                                    guardianOtpState !is GuardianOtpUiState.Verified,
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text(
-                                    text = when (guardianOtpState) {
-                                        is GuardianOtpUiState.Sending -> "Sending..."
-                                        is GuardianOtpUiState.Verified -> "Guardian Verified"
-                                        is GuardianOtpUiState.OtpSent -> "Resend OTP"
-                                        else -> "Send Guardian OTP"
-                                    },
-                                    fontSize = 12.sp
-                                )
-                            }
-
-                            if (guardianOtpState is GuardianOtpUiState.OtpSent ||
-                                guardianOtpState is GuardianOtpUiState.Verifying ||
-                                guardianOtpState is GuardianOtpUiState.Error
-                            ) {
-                                OutlinedTextField(
-                                    value = guardianOtp,
-                                    onValueChange = { if (it.length <= 6) guardianOtp = it.filter { ch -> ch.isDigit() } },
-                                    placeholder = { Text("OTP", fontSize = 12.sp) },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Button(
-                                    onClick = { viewModel.verifyGuardianOtp(parentsMobile, guardianOtp) },
-                                    enabled = guardianOtp.length in 4..8 && guardianOtpState !is GuardianOtpUiState.Verifying,
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text("Verify", fontSize = 12.sp)
-                                }
-                            }
-                        }
-
-                        when (val otpUi = guardianOtpState) {
-                            is GuardianOtpUiState.OtpSent -> {
-                                Text(
-                                    text = otpUi.infoMessage,
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(top = 4.dp)
-                                )
-                            }
-                            is GuardianOtpUiState.Verified -> {
-                                Text(
-                                    text = "Parent/guardian consent verified for ${otpUi.parentsMobile}.",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF2E7D32),
-                                    modifier = Modifier.padding(top = 4.dp)
-                                )
-                            }
-                            is GuardianOtpUiState.Error -> {
-                                Text(
-                                    text = otpUi.message,
-                                    fontSize = 11.sp,
-                                    color = StatusError,
-                                    modifier = Modifier.padding(top = 4.dp)
-                                )
-                            }
-                            else -> {}
-                        }
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -759,13 +809,43 @@ fun SignupScreen(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     if (uiState is AuthUiState.Error) {
-                        Text(
-                            text = (uiState as AuthUiState.Error).message,
-                            color = StatusError,
-                            fontSize = 14.sp,
-                            textAlign = TextAlign.Center,
+                        val errMsg = (uiState as AuthUiState.Error).message
+                        val needsEmailVerification = errMsg.contains("verify", ignoreCase = true) ||
+                            errMsg.contains("verification", ignoreCase = true)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.padding(bottom = 12.dp)
-                        )
+                        ) {
+                            Text(
+                                text = errMsg,
+                                color = StatusError,
+                                fontSize = 14.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            if (needsEmailVerification && email.trim().contains("@")) {
+                                var isResendingLogin by remember { mutableStateOf(false) }
+                                TextButton(
+                                    enabled = !isResendingLogin,
+                                    onClick = {
+                                        isResendingLogin = true
+                                        viewModel.resendSignupVerification(email.trim()) { res ->
+                                            isResendingLogin = false
+                                            val toastText = res.getOrElse {
+                                                it.localizedMessage ?: "Could not resend verification email."
+                                            }
+                                            android.widget.Toast.makeText(context, toastText, android.widget.Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                ) {
+                                    Text(
+                                        text = if (isResendingLogin) "Sending verification email..." else "Resend Verification Email",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     if (uiState is AuthUiState.PendingApproval) {
@@ -774,9 +854,34 @@ fun SignupScreen(
                                 viewModel.clearError()
                                 onNavigateToLogin()
                             },
-                            title = { Text("Registration Submitted", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface) },
+                            title = { Text("Verify Your Email", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface) },
                             text = {
-                                Text("Your account has been created successfully and is now pending admin approval. You can log in once approved by the administrator.")
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        pendingSignupMessage
+                                            ?: "Your account has been created! We sent a verification link to ${email.trim().ifBlank { "your email" }}. Please verify your email (check inbox & spam) while awaiting admin approval.",
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    TextButton(
+                                        enabled = !isResendingVerification && email.isNotBlank(),
+                                        onClick = {
+                                            isResendingVerification = true
+                                            viewModel.resendSignupVerification(email.trim()) { res ->
+                                                isResendingVerification = false
+                                                val toastText = res.getOrElse { it.localizedMessage ?: "Could not resend verification email." }
+                                                android.widget.Toast.makeText(context, toastText, android.widget.Toast.LENGTH_LONG).show()
+                                            }
+                                        },
+                                        contentPadding = PaddingValues(0.dp)
+                                    ) {
+                                        Text(
+                                            if (isResendingVerification) "Sending verification email..." else "Resend Verification Email",
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
                             },
                             confirmButton = {
                                 Button(
@@ -861,7 +966,7 @@ fun SignupScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    val isGuardianGateSatisfied = !isUnder18 || guardianOtpState is GuardianOtpUiState.Verified
+                    val isGuardianGateSatisfied = !isUnder18 || parentsMobile.length == 10
 
                     if (uiState is AuthUiState.Loading) {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
@@ -878,6 +983,10 @@ fun SignupScreen(
                                     android.widget.Toast.makeText(context, "Please fill in all fields", android.widget.Toast.LENGTH_SHORT).show()
                                     return@AppPrimaryButton
                                 }
+                                if (isUnder18 && parentsMobile.length != 10) {
+                                    android.widget.Toast.makeText(context, "Please enter a valid 10-digit parent/guardian mobile number", android.widget.Toast.LENGTH_SHORT).show()
+                                    return@AppPrimaryButton
+                                }
                                 val passwordError = AuthViewModel.validateSignupPassword(cleanPassword, cleanConfirm)
                                 if (passwordError != null) {
                                     android.widget.Toast.makeText(context, passwordError, android.widget.Toast.LENGTH_LONG).show()
@@ -889,8 +998,9 @@ fun SignupScreen(
                                     classSelection = cleanClass,
                                     mobile = cleanMobile,
                                     password = cleanPassword,
-                                    parentsMobile = parentsMobile.trim().ifBlank { null },
-                                    isMinor = isUnder18
+                                    parentsMobile = if (isUnder18) parentsMobile.trim() else "N/A",
+                                    isMinor = isUnder18,
+                                    guardianConsentAccepted = consentChecked
                                 )
                             },
                             enabled = consentChecked && isGuardianGateSatisfied,
@@ -903,7 +1013,7 @@ fun SignupScreen(
                                 text = "SIGN UP",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (consentChecked && isGuardianGateSatisfied) Color.White else Color.White.copy(alpha = 0.5f),
+                                color = if (consentChecked && isGuardianGateSatisfied) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                                 letterSpacing = 0.5.sp
                             )
                         }
@@ -954,7 +1064,7 @@ fun SignupScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     Text(
-                        text = "All rights reserved Sparking Pathshala 2026.",
+                        text = "All rights reserved Sparking Pathshala 2027.",
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         textAlign = TextAlign.Center

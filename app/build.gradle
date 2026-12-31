@@ -29,8 +29,8 @@ android {
         applicationId = 'com.sparkingpathshala.app'
         minSdk = 26
         targetSdk = 37
-        versionCode = 36
-        versionName = "3.6"
+        versionCode = 37
+        versionName = "3.7"
 
         def playProjectNumber = System.getenv("PLAY_INTEGRITY_PROJECT_NUMBER") ?: localProps.getProperty("PLAY_INTEGRITY_PROJECT_NUMBER") ?: "0"
         buildConfigField "long", "PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER", "${playProjectNumber}L"
@@ -91,12 +91,13 @@ ksp {
 }
  
 dependencies {
-    implementation 'androidx.core:core-ktx:1.19.1'
+    implementation 'androidx.core:core-ktx:1.20.0'
+    implementation 'androidx.browser:browser:1.10.0'
     implementation 'androidx.core:core-splashscreen:1.2.0'
     implementation 'androidx.profileinstaller:profileinstaller:1.4.1'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.11.1'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1'
-    implementation 'androidx.activity:activity-compose:1.13.0'
+    implementation 'androidx.activity:activity-compose:1.13.1'
     
     // Compose
     implementation platform('androidx.compose:compose-bom:2026.09.00')
@@ -132,7 +133,7 @@ dependencies {
     implementation 'androidx.sqlite:sqlite-ktx:2.7.1'
 
     // Google Play Integrity API
-    implementation 'com.google.android.play:integrity:1.6.0'
+    implementation 'com.google.android.play:integrity:1.7.0'
     constraints {
         implementation('androidx.fragment:fragment:1.9.1') {
             because 'play-services-basement transitively requests outdated fragment 1.1.0 flagged by Google Play Console'

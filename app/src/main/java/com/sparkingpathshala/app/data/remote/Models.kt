@@ -11,6 +11,10 @@ data class ForgotPasswordRequest(
     @SerializedName("email") val email: String
 )
 
+data class ResendVerificationRequest(
+    @SerializedName("email") val email: String
+)
+
 data class RefreshTokenRequest(
     @SerializedName("refreshToken") val refreshToken: String
 )
@@ -25,21 +29,28 @@ data class SignupRequest(
     @SerializedName("parentsMobile") val parentsMobile: String? = null,
     @SerializedName("isMinor") val isMinor: Boolean = true,
     @SerializedName("guardianConsentVerified") val guardianConsentVerified: Boolean = false,
+    @SerializedName("guardianConsent") val guardianConsent: Boolean = guardianConsentVerified,
     @SerializedName("guardianOtpToken") val guardianOtpToken: String? = null,
-    @SerializedName("consentTimestamp") val consentTimestamp: Long? = null
+    @SerializedName("consentTimestamp") val consentTimestamp: Long? = null,
+    @SerializedName("guardianEmail") val guardianEmail: String? = null,
+    @SerializedName("parentsEmail") val parentsEmail: String? = guardianEmail
 ) {
     constructor(name: String, email: String, classSelection: String, mobile: String, password: String) :
-        this(name, email, classSelection, classSelection, mobile, password, null, true, false, null, null)
+        this(name, email, classSelection, classSelection, mobile, password, null, true, false, false, null, null, null, null)
 }
 
 data class GuardianOtpSendRequest(
-    @SerializedName("parentsMobile") val parentsMobile: String,
-    @SerializedName("studentEmail") val studentEmail: String
+    @SerializedName("parentsMobile") val parentsMobile: String = "",
+    @SerializedName("studentEmail") val studentEmail: String,
+    @SerializedName("guardianEmail") val guardianEmail: String? = null,
+    @SerializedName("parentsEmail") val parentsEmail: String? = guardianEmail
 )
 
 data class GuardianOtpVerifyRequest(
-    @SerializedName("parentsMobile") val parentsMobile: String,
-    @SerializedName("otp") val otp: String
+    @SerializedName("parentsMobile") val parentsMobile: String = "",
+    @SerializedName("otp") val otp: String,
+    @SerializedName("guardianEmail") val guardianEmail: String? = null,
+    @SerializedName("parentsEmail") val parentsEmail: String? = guardianEmail
 )
 
 data class GuardianOtpVerifyResponse(
@@ -59,7 +70,8 @@ data class UserInfo(
     @SerializedName("email") val email: String? = null,
     @SerializedName("class") val classSelection: String? = null,
     @SerializedName("role") val role: String? = null,
-    @SerializedName("status") val status: String? = null
+    @SerializedName("status") val status: String? = null,
+    @SerializedName("must_change_password") val mustChangePassword: Boolean? = false
 )
 
 data class FeeResponse(
@@ -558,6 +570,76 @@ data class UpdateStudentRequest(
 data class UpdateEnquiryRequest(
     @SerializedName("status") val status: String,
     @SerializedName("remarks") val remarks: String? = null
+)
+
+data class SubmitEnquiryRequest(
+    @SerializedName("name") val name: String,
+    @SerializedName("email") val email: String,
+    @SerializedName("mobile") val mobile: String,
+    @SerializedName("class") val classSelection: String,
+    @SerializedName("subject") val subject: String,
+    @SerializedName("message") val message: String
+)
+
+data class FormMetaResponse(
+    @SerializedName("formToken") val formToken: String? = null,
+    @SerializedName("turnstileSiteKey") val turnstileSiteKey: String? = null
+)
+
+data class AdmissionSubmitResponse(
+    @SerializedName("referenceCode") val referenceCode: String? = null,
+    @SerializedName("message") val message: String? = null
+)
+
+data class AiCourseRegistrationRequest(
+    @SerializedName("studentName") val studentName: String,
+    @SerializedName("dob") val dob: String,
+    @SerializedName("classSelection") val classSelection: String,
+    @SerializedName("schoolName") val schoolName: String,
+    @SerializedName("parentName") val parentName: String,
+    @SerializedName("mobile") val mobile: String,
+    @SerializedName("email") val email: String,
+    @SerializedName("experienceLevel") val experienceLevel: String,
+    @SerializedName("preferredSlot") val preferredSlot: String,
+    @SerializedName("termsAccepted") val termsAccepted: Boolean,
+    @SerializedName("formToken") val formToken: String = "",
+    @SerializedName("turnstileToken") val turnstileToken: String = "",
+    @SerializedName("website_url") val websiteUrl: String = ""
+)
+
+data class AdminAdmissionItem(
+    @SerializedName("id") val id: String,
+    @SerializedName("reference_code") val referenceCode: String? = null,
+    @SerializedName("form_type") val formType: String? = null,
+    @SerializedName("student_name") val studentName: String? = null,
+    @SerializedName("father_name") val fatherName: String? = null,
+    @SerializedName("parent_name") val parentName: String? = null,
+    @SerializedName("email") val email: String? = null,
+    @SerializedName("mobile") val mobile: String? = null,
+    @SerializedName(value = "class", alternate = ["class_selection", "classSelection"]) val classSelection: String? = null,
+    @SerializedName("school_name") val schoolName: String? = null,
+    @SerializedName("preferred_slot") val preferredSlot: String? = null,
+    @SerializedName("experience_level") val experienceLevel: String? = null,
+    @SerializedName("status") val status: String? = "pending",
+    @SerializedName("email_verified") val emailVerified: Int? = 0,
+    @SerializedName("email_verified_at") val emailVerifiedAt: String? = null,
+    @SerializedName("generated_student_id") val generatedStudentId: String? = null,
+    @SerializedName("ai_registration_id") val aiRegistrationId: String? = null,
+    @SerializedName("rejection_reason") val rejectionReason: String? = null,
+    @SerializedName("created_at") val createdAt: String? = null
+)
+
+data class AdminAdmissionsResponse(
+    @SerializedName("applications") val applications: List<AdminAdmissionItem>? = null,
+    @SerializedName("registrations") val registrations: List<AdminAdmissionItem>? = null,
+    @SerializedName("admissions") val admissions: List<AdminAdmissionItem>? = null,
+    @SerializedName("items") val items: List<AdminAdmissionItem>? = null
+)
+
+data class RejectAdmissionRequest(
+    @SerializedName("reason") val reason: String,
+    @SerializedName("note") val note: String = reason,
+    @SerializedName("notifyEmail") val notifyEmail: Boolean = true
 )
 
 data class RefreshFallbackBankRequest(

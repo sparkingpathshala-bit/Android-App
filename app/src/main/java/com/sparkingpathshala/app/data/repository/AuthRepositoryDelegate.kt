@@ -1,7 +1,6 @@
 package com.sparkingpathshala.app.data.repository
 
 import com.sparkingpathshala.app.core.AuthSessionManager
-import com.sparkingpathshala.app.data.local.NotificationEntity
 import com.sparkingpathshala.app.data.local.UserEntity
 import com.sparkingpathshala.app.data.local.isGuest
 import com.sparkingpathshala.app.data.remote.ForgotPasswordRequest
@@ -9,6 +8,7 @@ import com.sparkingpathshala.app.data.remote.GuardianOtpSendRequest
 import com.sparkingpathshala.app.data.remote.GuardianOtpVerifyRequest
 import com.sparkingpathshala.app.data.remote.LoginRequest
 import com.sparkingpathshala.app.data.remote.RefreshTokenRequest
+import com.sparkingpathshala.app.data.remote.ResendVerificationRequest
 import com.sparkingpathshala.app.data.remote.SignupRequest
 import com.sparkingpathshala.app.data.remote.UpdatePasswordRequest
 import com.sparkingpathshala.app.security.SecurityUtils
@@ -19,6 +19,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import retrofit2.HttpException
 
+import java.util.concurrent.atomic.AtomicBoolean
+
 /**
  * Handles user authentication, DPDP guardian OTP verification, session expiry, password reset,
  * guest sessions, and account deletion.
@@ -28,7 +30,8 @@ internal class AuthRepositoryDelegate(
 ) {
     private val api = support.api
     private val userDao = support.userDao
-    private val notificationDao = support.notificationDao
+    private val logoutInFlight = AtomicBoolean(false)
+    private val timestampBackfillInFlight = AtomicBoolean(false)
 
     fun getUser(): Flow<UserEntity?> = userDao.getUserFlow().map { user ->
         if (user != null) {
@@ -36,10 +39,15 @@ internal class AuthRepositoryDelegate(
             val now = System.currentTimeMillis()
 
             val effectiveTimestamp = if (user.loginTimestamp <= 0L) {
-                support.repositoryScope.launch {
-                    try {
-                        userDao.insertUser(user.copy(loginTimestamp = now))
-                    } catch (_: Exception) {}
+                if (timestampBackfillInFlight.compareAndSet(false, true)) {
+                    support.repositoryScope.launch {
+                        try {
+                            userDao.insertUser(user.copy(loginTimestamp = now))
+                        } catch (_: Exception) {
+                        } finally {
+                            timestampBackfillInFlight.set(false)
+                        }
+                    }
                 }
                 now
             } else {
@@ -47,12 +55,28 @@ internal class AuthRepositoryDelegate(
             }
 
             if (user.role != "guest" && (now - effectiveTimestamp > maxSessionAgeMs)) {
-                support.repositoryScope.launch { logout() }
+                if (logoutInFlight.compareAndSet(false, true)) {
+                    support.repositoryScope.launch {
+                        try {
+                            logout()
+                        } finally {
+                            logoutInFlight.set(false)
+                        }
+                    }
+                }
                 null
             } else if (user.role != "guest") {
                 val decryptedToken = SecurityUtils.decrypt(user.token)
                 if (decryptedToken.isBlank()) {
-                    support.repositoryScope.launch { logout() }
+                    if (logoutInFlight.compareAndSet(false, true)) {
+                        support.repositoryScope.launch {
+                            try {
+                                logout()
+                            } finally {
+                                logoutInFlight.set(false)
+                            }
+                        }
+                    }
                     null
                 } else {
                     user.copy(loginTimestamp = effectiveTimestamp, token = decryptedToken)
@@ -99,6 +123,8 @@ internal class AuthRepositoryDelegate(
             } catch (_: Exception) {}
             userDao.clearUser()
             userDao.insertUser(userEntity)
+            val requiresPasswordChange = remoteUser.mustChangePassword == true
+            AuthSessionManager.setMustChangePassword(support.appContext, remoteId, requiresPasswordChange)
             support.insertWelcomeNotificationForUser(userEntity.id)
             Result.success(userEntity.copy(token = rawToken))
         } catch (e: HttpException) {
@@ -129,12 +155,17 @@ internal class AuthRepositoryDelegate(
             val cleanEmail = SecurityUtils.sanitizeEmail(email)
             val cleanClass = SecurityUtils.sanitizeInput(classSelection, 30)
             val cleanMobile = SecurityUtils.sanitizeMobile(mobile)
-            val cleanParentsMobile = parentsMobile?.let { SecurityUtils.sanitizeMobile(it) }?.ifBlank { null }
+            val rawGuardianContact = parentsMobile?.trim().orEmpty()
+            val isGuardianEmail = rawGuardianContact.contains("@")
+            val cleanGuardianEmail = if (isGuardianEmail) SecurityUtils.sanitizeEmail(rawGuardianContact).ifBlank { null } else null
+            val cleanParentsMobile = if (!isGuardianEmail && rawGuardianContact.isNotEmpty() && rawGuardianContact != "N/A") {
+                SecurityUtils.sanitizeMobile(rawGuardianContact).ifBlank { null }
+            } else null
             val cleanPassword = password.trim()
 
-            if (isMinor && (!guardianConsentVerified || cleanParentsMobile == null || cleanParentsMobile.length != 10 || guardianOtpToken.isNullOrBlank())) {
+            if (isMinor && (!guardianConsentVerified || (cleanParentsMobile == null || cleanParentsMobile.length != 10))) {
                 return@withContext Result.failure(
-                    Exception("Verifiable parent/guardian mobile OTP consent is required for students under 18.")
+                    Exception("A valid 10-digit parent/guardian mobile number and consent are required for students under 18.")
                 )
             }
 
@@ -145,30 +176,15 @@ internal class AuthRepositoryDelegate(
                     classSelection = cleanClass,
                     mobile = cleanMobile,
                     password = cleanPassword,
-                    parentsMobile = cleanParentsMobile,
+                    parentsMobile = cleanParentsMobile ?: "N/A",
                     isMinor = isMinor,
                     guardianConsentVerified = guardianConsentVerified,
+                    guardianConsent = guardianConsentVerified,
                     guardianOtpToken = guardianOtpToken,
-                    consentTimestamp = consentTimestamp ?: System.currentTimeMillis()
+                    consentTimestamp = consentTimestamp ?: System.currentTimeMillis(),
+                    guardianEmail = cleanGuardianEmail
                 )
             )
-
-            val uid = support.activeUserIdOrNull()
-            if (uid != null) {
-                notificationDao.insertNotification(
-                    NotificationEntity(
-                        id = "notif_reg_${System.currentTimeMillis()}",
-                        recipientRole = "admin",
-                        targetClass = "All",
-                        title = "New Student Registration",
-                        message = "$cleanName ($cleanClass) has registered and is pending approval.",
-                        category = "SIGNUP",
-                        timestamp = System.currentTimeMillis(),
-                        priority = "HIGH",
-                        userId = uid
-                    )
-                )
-            }
 
             Result.success(response.message)
         } catch (e: HttpException) {
@@ -184,15 +200,40 @@ internal class AuthRepositoryDelegate(
 
     suspend fun sendGuardianOtp(parentsMobile: String, studentEmail: String): Result<String> = withContext(Dispatchers.IO) {
         try {
-            val cleanGuardianMobile = SecurityUtils.sanitizeMobile(parentsMobile)
             val cleanStudentEmail = SecurityUtils.sanitizeEmail(studentEmail)
-            if (cleanGuardianMobile.length != 10) {
-                return@withContext Result.failure(Exception("Parent/guardian mobile number must be 10 digits."))
+            val trimmedTarget = parentsMobile.trim()
+            val isEmail = trimmedTarget.contains("@")
+            if (isEmail) {
+                val cleanGuardianEmail = SecurityUtils.sanitizeEmail(trimmedTarget)
+                val emailRegex = "^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$".toRegex()
+                if (!emailRegex.matches(cleanGuardianEmail)) {
+                    return@withContext Result.failure(Exception("Please enter a valid parent/guardian email address."))
+                }
+                val response = api.sendGuardianOtp(
+                    GuardianOtpSendRequest(
+                        parentsMobile = "",
+                        studentEmail = cleanStudentEmail,
+                        guardianEmail = cleanGuardianEmail
+                    )
+                )
+                Result.success(response.message)
+            } else {
+                val cleanGuardianMobile = SecurityUtils.sanitizeMobile(trimmedTarget)
+                if (cleanGuardianMobile.length != 10) {
+                    return@withContext Result.failure(Exception("Parent/guardian mobile number must be 10 digits."))
+                }
+                val response = api.sendGuardianOtp(GuardianOtpSendRequest(cleanGuardianMobile, cleanStudentEmail))
+                Result.success(response.message)
             }
-            val response = api.sendGuardianOtp(GuardianOtpSendRequest(cleanGuardianMobile, cleanStudentEmail))
-            Result.success(response.message)
         } catch (e: HttpException) {
-            Result.failure(Exception(SecurityUtils.extractSafeHttpErrorMessage(e, "Unable to send guardian verification OTP.")))
+            Result.failure(
+                Exception(
+                    SecurityUtils.extractSafeHttpErrorMessage(
+                        e,
+                        "Unable to send guardian email OTP right now. Please confirm email OTP is enabled on the server."
+                    )
+                )
+            )
         } catch (e: Exception) {
             support.safeFailure(e, "Unable to send guardian verification OTP. Please check your connection.")
         }
@@ -200,12 +241,31 @@ internal class AuthRepositoryDelegate(
 
     suspend fun verifyGuardianOtp(parentsMobile: String, otp: String): Result<String> = withContext(Dispatchers.IO) {
         try {
-            val cleanGuardianMobile = SecurityUtils.sanitizeMobile(parentsMobile)
+            val trimmedTarget = parentsMobile.trim()
+            val isEmail = trimmedTarget.contains("@")
             val cleanOtp = otp.filter { it.isDigit() }
-            if (cleanGuardianMobile.length != 10 || cleanOtp.length !in 4..8) {
+            if (cleanOtp.length !in 4..8) {
                 return@withContext Result.failure(Exception("Enter a valid guardian OTP code."))
             }
-            val response = api.verifyGuardianOtp(GuardianOtpVerifyRequest(cleanGuardianMobile, cleanOtp))
+            val request = if (isEmail) {
+                val cleanGuardianEmail = SecurityUtils.sanitizeEmail(trimmedTarget)
+                val emailRegex = "^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$".toRegex()
+                if (!emailRegex.matches(cleanGuardianEmail)) {
+                    return@withContext Result.failure(Exception("Enter a valid parent/guardian email address."))
+                }
+                GuardianOtpVerifyRequest(
+                    parentsMobile = "",
+                    otp = cleanOtp,
+                    guardianEmail = cleanGuardianEmail
+                )
+            } else {
+                val cleanGuardianMobile = SecurityUtils.sanitizeMobile(trimmedTarget)
+                if (cleanGuardianMobile.length != 10) {
+                    return@withContext Result.failure(Exception("Enter a valid guardian OTP code."))
+                }
+                GuardianOtpVerifyRequest(cleanGuardianMobile, cleanOtp)
+            }
+            val response = api.verifyGuardianOtp(request)
             val token = response.consentToken
             if (response.verified && !token.isNullOrBlank()) {
                 Result.success(token)
@@ -230,6 +290,32 @@ internal class AuthRepositoryDelegate(
         }
         support.resetSyncCursors()
         AuthSessionManager.clearLocalSession(support.db, support.okHttpClient, support.appContext)
+    }
+
+    suspend fun resendSignupVerification(email: String): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val cleanEmail = SecurityUtils.sanitizeEmail(email)
+            val emailRegex = "^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$".toRegex()
+            if (!emailRegex.matches(cleanEmail)) {
+                return@withContext Result.failure(Exception("Please enter a valid email address."))
+            }
+            val response = api.resendSignupVerification(ResendVerificationRequest(cleanEmail))
+            Result.success(
+                response.message.takeIf { it.isNotBlank() && SecurityUtils.isSafeUserErrorMessage(it) }
+                    ?: "Verification email sent! Please check your inbox and spam folder."
+            )
+        } catch (e: HttpException) {
+            Result.failure(
+                Exception(
+                    SecurityUtils.extractSafeHttpErrorMessage(
+                        e,
+                        "Could not resend verification email right now. Please try again."
+                    )
+                )
+            )
+        } catch (e: Exception) {
+            support.safeFailure(e, "Unable to resend verification email. Please check your connection.")
+        }
     }
 
     suspend fun forgotPassword(email: String): Result<String> = withContext(Dispatchers.IO) {
@@ -313,6 +399,8 @@ internal class AuthRepositoryDelegate(
             val token = support.getAuthToken()
             if (token.isEmpty()) return@withContext Result.failure(Exception("Not authenticated"))
             api.updatePassword(token, UpdatePasswordRequest(current, new))
+            val currentUser = userDao.getUserDirect()
+            AuthSessionManager.setMustChangePassword(support.appContext, currentUser?.id, false)
             Result.success(Unit)
         } catch (e: HttpException) {
             Result.failure(Exception(SecurityUtils.extractSafeHttpErrorMessage(e, "Password update failed. Please try again.")))

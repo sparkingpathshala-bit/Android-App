@@ -35,10 +35,10 @@ fun StatCard(
     extraContent: @Composable () -> Unit = {}
 ) {
     val isDark = LocalThemeIsDark.current
-    val labelColor = if (isDark) Color(0xFFCBD5E1) else Color(0xFF334155)
-    val textColor = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-    val cardBg = if (isDark) Color(0xFF151E2E) else Color.White
-    val borderColor = if (isDark) Color(0xFF243044) else Color(0xFFE2E8F0)
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val textColor = MaterialTheme.colorScheme.onSurface
+    val cardBg = MaterialTheme.colorScheme.surface
+    val borderColor = MaterialTheme.colorScheme.outline
     
     Card(
         modifier = modifier
@@ -114,9 +114,9 @@ fun RowScope.ActionShortcutItem(
     onClick: () -> Unit
 ) {
     val isDark = LocalThemeIsDark.current
-    val cardBg = if (isDark) Color(0xFF151E2E) else Color.White
-    val borderColor = if (isDark) Color(0xFF243044) else Color(0xFFE2E8F0)
-    val textColor = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+    val cardBg = MaterialTheme.colorScheme.surface
+    val borderColor = MaterialTheme.colorScheme.outline
+    val textColor = MaterialTheme.colorScheme.onSurface
 
     val motion = rememberPressMotionState(
         defaultElevation = 4.dp,

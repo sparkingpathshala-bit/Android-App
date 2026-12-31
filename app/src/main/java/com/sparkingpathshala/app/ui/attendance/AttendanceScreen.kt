@@ -164,7 +164,7 @@ fun AttendanceScreen(
                             }
                             Box {
                                 AppPrimaryButton(
-                                    text = "Filter Month",
+                                    text = if (selectedMonth == "All") "All Months" else formatMonthYear(selectedMonth),
                                     onClick = { expandedDropdown = true }
                                 )
 

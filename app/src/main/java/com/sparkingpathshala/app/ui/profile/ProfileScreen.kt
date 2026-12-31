@@ -55,6 +55,36 @@ fun ProfileScreen(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val isGuest = user.isGuest()
+    val isAdmin = user.isAdmin()
+
+    var adminStudentsCount by remember { mutableIntStateOf(0) }
+    var adminPendingCount by remember { mutableIntStateOf(0) }
+    var adminQuizzesCount by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(user?.id, user?.role) {
+        if (isAdmin) {
+            var signups = 0
+            var forms = 0
+            viewModel.getAdminStudents { res ->
+                res.onSuccess { adminStudentsCount = it.size }
+            }
+            viewModel.getPendingStudents { res ->
+                res.onSuccess {
+                    signups = it.count { s -> s.status == "pending_approval" || s.status == "pending" }
+                    adminPendingCount = signups + forms
+                }
+            }
+            viewModel.getAdminAdmissions { res ->
+                res.onSuccess { list ->
+                    forms = list.count { item -> (item.status ?: "pending").equals("pending", ignoreCase = true) }
+                    adminPendingCount = signups + forms
+                }
+            }
+            viewModel.getAdminQuizzes { res ->
+                res.onSuccess { adminQuizzesCount = it.size }
+            }
+        }
+    }
 
     val attendancePct: Int? = remember(attendance) {
         if (attendance.isNotEmpty()) {
@@ -96,11 +126,19 @@ fun ProfileScreen(
         onConfirm = onDeleteAccount
     )
 
+    val profileSubtitle = remember(user, isGuest, isAdmin) {
+        when {
+            isGuest -> "Guest Explorer"
+            isAdmin -> if (user?.role == "billing_admin") "Billing Administrator" else "Administrator & Faculty"
+            else -> user?.classLevel?.takeIf { it.isNotBlank() && !it.equals("N/A", ignoreCase = true) } ?: "Student Account"
+        }
+    }
+
     Scaffold(
         topBar = {
             AppTopBar(
                 title = "My Profile",
-                subtitle = if (isGuest) "Guest Explorer" else (user?.classLevel ?: "Student Account"),
+                subtitle = profileSubtitle,
                 onNavigationClick = onOpenDrawer,
                 isDrawerMenu = true
             )
@@ -128,7 +166,7 @@ fun ProfileScreen(
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(
@@ -178,7 +216,11 @@ fun ProfileScreen(
                         Spacer(modifier = Modifier.height(2.dp))
 
                         Text(
-                            text = if (isGuest) "Exploring in Guest Mode" else "Roll No: ${user?.rollNo ?: "—"} • CBSE",
+                            text = when {
+                                isGuest -> "Exploring in Guest Mode"
+                                isAdmin -> "Staff ID: ${user?.rollNo?.takeIf { it.isNotBlank() } ?: "—"} • Sparking Pathshala"
+                                else -> "Roll No: ${user?.rollNo?.takeIf { it.isNotBlank() } ?: "—"} • CBSE"
+                            },
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -280,13 +322,14 @@ fun ProfileScreen(
                 }
             )
         } else {
-            // Official Student ID Card
+            // Official Identity Card (role-aware for Admin vs Student)
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
@@ -296,97 +339,101 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Student Academic ID",
+                            text = if (isAdmin) "Administrator Profile" else "Student Academic ID",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = BrandRuby
+                            color = MaterialTheme.colorScheme.primary
                         )
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = BrandAccent.copy(alpha = 0.2f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, BrandAccent)
-                        ) {
-                            Text(
-                                text = "ACTIVE SCHOLAR",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Black,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
+                        AppStatusBadge(
+                            text = if (isAdmin) "ADMIN & FACULTY" else "ACTIVE SCHOLAR",
+                            tone = if (isAdmin) SemanticTone.INFO else SemanticTone.WARNING
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
 
                     ProfileInfoRow(label = "Institute", value = "Sparking Pathshala (Er. S. Mallik)", icon = Icons.Default.School)
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    ProfileInfoRow(label = "Registered Email", value = user?.email ?: "N/A", icon = Icons.Default.Email)
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    if (user.isAdmin()) {
-                        ProfileInfoRow(label = "Authorization Role", value = "Administrator & Faculty", icon = Icons.Default.Security)
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    ProfileInfoRow(
+                        label = "Registered Email",
+                        value = user?.email?.takeIf { it.isNotBlank() } ?: "—",
+                        icon = Icons.Default.Email
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    if (isAdmin) {
+                        ProfileInfoRow(
+                            label = "Authorization Role",
+                            value = if (user?.role == "billing_admin") "Billing Administrator" else "Administrator & Faculty",
+                            icon = Icons.Default.Security
+                        )
                     } else {
-                        ProfileInfoRow(label = "Class & Curriculum", value = "${user?.classLevel ?: "Class 10"} • CBSE Science & Math", icon = Icons.Default.Class)
+                        val safeClass = user?.classLevel?.takeIf { it.isNotBlank() && !it.equals("N/A", ignoreCase = true) } ?: "Class 10"
+                        ProfileInfoRow(label = "Class & Curriculum", value = "$safeClass • CBSE Science & Math", icon = Icons.Default.Class)
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Academic Metrics Row (real Room-backed stats; never hardcoded demo numbers)
+            // Role-aware Metrics Row (real institute stats for Admin; real academic stats for Student)
             val successColor = semanticSurfaceColors(SemanticTone.SUCCESS).content
+            val warnColor = semanticSurfaceColors(SemanticTone.WARNING).content
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Card(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text("Avg Score", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
-                        Text(averageMarkPct?.let { "$it%" } ?: "—", fontSize = 18.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
-                        Text("${results.size} ${if (results.size == 1) "test" else "tests"}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Card(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text("Quizzes", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
-                        Text("$attemptedQuizCount", fontSize = 18.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.secondary)
-                        Text("Completed", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Card(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text("Attendance", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
-                        Text(attendancePct?.let { "$it%" } ?: "—", fontSize = 18.sp, fontWeight = FontWeight.Black, color = successColor)
-                        Text(if (attendancePct == null) "No logs" else "${attendance.size} days", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                    }
+                if (isAdmin) {
+                    ProfileMetricCard(
+                        icon = Icons.Default.People,
+                        label = "Students",
+                        value = "$adminStudentsCount",
+                        caption = "Enrolled",
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ProfileMetricCard(
+                        icon = Icons.Default.HowToReg,
+                        label = "Pending",
+                        value = "$adminPendingCount",
+                        caption = if (adminPendingCount == 0) "All clear" else "To review",
+                        accentColor = if (adminPendingCount > 0) warnColor else successColor,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ProfileMetricCard(
+                        icon = Icons.Default.Quiz,
+                        label = "Quizzes",
+                        value = "$adminQuizzesCount",
+                        caption = if (adminQuizzesCount == 1) "Active quiz" else "Active",
+                        accentColor = successColor,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    ProfileMetricCard(
+                        icon = Icons.Default.Assessment,
+                        label = "Avg Score",
+                        value = averageMarkPct?.let { "$it%" } ?: "—",
+                        caption = "${results.size} ${if (results.size == 1) "test" else "tests"}",
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ProfileMetricCard(
+                        icon = Icons.Default.Quiz,
+                        label = "Quizzes",
+                        value = "$attemptedQuizCount",
+                        caption = "Completed",
+                        accentColor = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ProfileMetricCard(
+                        icon = Icons.Default.CalendarToday,
+                        label = "Attendance",
+                        value = attendancePct?.let { "$it%" } ?: "—",
+                        caption = if (attendancePct == null) "No logs" else "${attendance.size} ${if (attendance.size == 1) "day" else "days"}",
+                        accentColor = successColor,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
@@ -425,6 +472,7 @@ fun ProfileScreen(
                     .padding(horizontal = 16.dp),
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -432,7 +480,7 @@ fun ProfileScreen(
                         text = "Device Storage & Offline Data",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = BrandRuby
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(
@@ -452,17 +500,17 @@ fun ProfileScreen(
                                 } catch (_: Exception) {}
                                 cacheCleared = true
                                 cacheSizeText = "0 KB cached"
-                                Toast.makeText(context, "Offline question cache cleared successfully!", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Offline cache cleared successfully!", Toast.LENGTH_SHORT).show()
                             },
-                            strokeColor = BrandRuby,
-                            modifier = Modifier.height(36.dp),
+                            strokeColor = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.height(38.dp),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
                         ) {
                             Text(
                                 text = if (cacheCleared) "Cleared" else "Clear Cache",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = BrandRuby,
+                                color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1
                             )
                         }
@@ -477,8 +525,9 @@ fun ProfileScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -486,45 +535,45 @@ fun ProfileScreen(
                         text = "Change Account Password",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = BrandPrimary
+                        color = MaterialTheme.colorScheme.primary
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    OutlinedTextField(
+                    AppTextField(
                         value = currentPassword,
                         onValueChange = { currentPassword = it },
-                        label = { Text("Current Password") },
-                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = BrandPrimary) },
+                        placeholderText = "Current Password",
+                        leadingIcon = Icons.Default.Lock,
                         trailingIcon = {
                             IconButton(onClick = { currentPasswordVisible = !currentPasswordVisible }) {
                                 Icon(
                                     imageVector = if (currentPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                    contentDescription = null
+                                    contentDescription = if (currentPasswordVisible) "Hide password" else "Show password",
+                                    tint = MaterialTheme.colorScheme.primary
                                 )
                             }
                         },
-                        singleLine = true,
                         visualTransformation = if (currentPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    OutlinedTextField(
+                    AppTextField(
                         value = newPassword,
                         onValueChange = { newPassword = it },
-                        label = { Text("New Password") },
-                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = BrandPrimary) },
+                        placeholderText = "New Password (min 8 chars)",
+                        leadingIcon = Icons.Default.Key,
                         trailingIcon = {
                             IconButton(onClick = { newPasswordVisible = !newPasswordVisible }) {
                                 Icon(
                                     imageVector = if (newPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                    contentDescription = null
+                                    contentDescription = if (newPasswordVisible) "Hide password" else "Show password",
+                                    tint = MaterialTheme.colorScheme.primary
                                 )
                             }
                         },
-                        singleLine = true,
                         visualTransformation = if (newPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth()
@@ -534,7 +583,7 @@ fun ProfileScreen(
 
                     if (isUpdatingPassword) {
                         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = BrandAccent)
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         }
                     } else {
                         AppPrimaryButton(
@@ -564,12 +613,11 @@ fun ProfileScreen(
                                     }
                                 }
                             },
-                            containerColor = BrandPrimary,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
                         ) {
-                            Text("Update Password", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Update Password", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -579,7 +627,7 @@ fun ProfileScreen(
 
             AboutAndLegalCard(
                 title = "Account Actions & Legal",
-                versionSuffix = "Student",
+                versionSuffix = if (isAdmin) "Administrator" else "Student",
                 onOpenLegalTab = { tab ->
                     legalModalTab = tab
                     showLegalModal = true
@@ -595,8 +643,70 @@ fun ProfileScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = "© 2027 Sparking Pathshala • v${com.sparkingpathshala.app.BuildConfig.VERSION_NAME} (${com.sparkingpathshala.app.BuildConfig.VERSION_CODE})",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "॥ इतः सम्भवति ॥",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun ProfileMetricCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String,
+    caption: String,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(28.dp),
+                shape = RoundedCornerShape(8.dp),
+                color = accentColor.copy(alpha = 0.12f)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
+                }
+            }
+            Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+            Text(value, fontSize = 19.sp, fontWeight = FontWeight.Black, color = accentColor)
+            Text(caption, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -610,8 +720,9 @@ private fun AppearanceSettingsCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -651,8 +762,9 @@ private fun AboutAndLegalCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -718,7 +830,20 @@ fun ProfileInfoRow(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = BrandRuby, modifier = Modifier.size(20.dp))
+        Surface(
+            modifier = Modifier.size(36.dp),
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.primaryContainer
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
         Spacer(modifier = Modifier.width(12.dp))
         Column {
             Text(text = label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

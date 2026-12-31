@@ -57,6 +57,7 @@ fun AdminRecordsScreen(
     var records by remember { mutableStateOf<List<AdminRecord>>(emptyList()) }
     var students by remember { mutableStateOf<List<AdminStudentInfo>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
+    var accessDeniedMessage by remember { mutableStateOf<String?>(null) }
     var searchQueries by remember { mutableStateOf("") }
 
     // Filtering & Sorting State
@@ -86,12 +87,29 @@ fun AdminRecordsScreen(
     // Load data helper
     fun loadData() {
         isLoading = true
+        accessDeniedMessage = null
         records = emptyList()
         val queriedType = currentType
         viewModel.getAdminRecords(queriedType) { result ->
             if (queriedType == currentType) {
-                records = result.getOrElse { emptyList() }
                 isLoading = false
+                result.onSuccess {
+                    records = it
+                    accessDeniedMessage = null
+                }.onFailure { err ->
+                    val msg = err.localizedMessage ?: "Please check your connection."
+                    val isPermissionDenied = msg.contains("access denied", ignoreCase = true) ||
+                        msg.contains("master administrator", ignoreCase = true) ||
+                        msg.contains("403", ignoreCase = true)
+                    if (isPermissionDenied) {
+                        records = emptyList()
+                        accessDeniedMessage = msg
+                    } else {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Failed to load records: $msg")
+                        }
+                    }
+                }
             }
         }
     }
@@ -103,7 +121,15 @@ fun AdminRecordsScreen(
 
     LaunchedEffect(Unit) {
         viewModel.getAdminStudents { result ->
-            students = result.getOrElse { emptyList() }
+            result.onSuccess {
+                students = it
+            }.onFailure { err ->
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        "Failed to load student directory: ${err.localizedMessage ?: "Please check your connection."}"
+                    )
+                }
+            }
         }
     }
 
@@ -164,7 +190,7 @@ fun AdminRecordsScreen(
                 ExtendedFloatingActionButton(
                     text = { Text("Add Entry", color = Color.White, fontWeight = FontWeight.Bold) },
                     icon = { Icon(Icons.Default.Add, contentDescription = "Add", tint = Color.White) },
-                    containerColor = BrandPrimary,
+                    containerColor = MaterialTheme.colorScheme.primary,
                     onClick = { 
                         editingRecord = null
                         showAddDialog = true 
@@ -190,7 +216,7 @@ fun AdminRecordsScreen(
             PrimaryTabRow(
                 selectedTabIndex = selectedTab,
                 containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = BrandPrimary
+                contentColor = MaterialTheme.colorScheme.primary
             ) {
                 tabs.forEachIndexed { index, title ->
                     Tab(
@@ -352,8 +378,17 @@ fun AdminRecordsScreen(
 
             if (isLoading) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = BrandPrimary)
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
+            } else if (accessDeniedMessage != null) {
+                EmptyStateView(
+                    icon = Icons.Default.Lock,
+                    title = "Master Admin Access Required",
+                    subtitle = accessDeniedMessage ?: "You don't have permission to view these records.",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp, horizontal = 24.dp)
+                )
             } else if (filteredRecords.isEmpty()) {
                 EmptyStateView(
                     icon = Icons.AutoMirrored.Filled.ReceiptLong,

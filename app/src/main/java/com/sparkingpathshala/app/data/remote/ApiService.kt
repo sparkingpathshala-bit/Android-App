@@ -14,6 +14,9 @@ interface ApiService {
     @POST("api/auth/signup")
     suspend fun signup(@Body request: SignupRequest): SimpleMessageResponse
 
+    @POST("api/auth/resend-verification")
+    suspend fun resendSignupVerification(@Body request: ResendVerificationRequest): SimpleMessageResponse
+
     @POST("api/auth/guardian-otp/send")
     suspend fun sendGuardianOtp(@Body request: GuardianOtpSendRequest): SimpleMessageResponse
 
@@ -296,6 +299,75 @@ interface ApiService {
         @Header("Authorization") token: String
     ): List<TransactionResponse>
 
+    @POST("api/enquiries")
+    suspend fun submitEnquiry(
+        @Body request: SubmitEnquiryRequest
+    ): SimpleMessageResponse
+
+    // Public Admission & Free AI Course Forms (matching www.sparkingpathshala.in/register & /ai-course-register)
+    @GET("api/admissions/form-meta")
+    suspend fun getAdmissionFormMeta(): FormMetaResponse
+
+    @Multipart
+    @POST("api/admissions/register")
+    suspend fun submitCoachingAdmission(
+        @PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>,
+        @Part photo: MultipartBody.Part?,
+        @Part signature: MultipartBody.Part?
+    ): AdmissionSubmitResponse
+
+    @POST("api/admissions/ai-course")
+    suspend fun submitAiCourseRegistration(
+        @Body request: AiCourseRegistrationRequest
+    ): AdmissionSubmitResponse
+
+    // Admin Admission & AI Course Approvals Queue
+    @GET("api/admin/admissions")
+    suspend fun getAdminAdmissions(
+        @Header("Authorization") token: String,
+        @Query("status") status: String? = null,
+        @Query("type") type: String? = null
+    ): ResponseBody
+
+    @POST("api/admin/admissions/{id}/approve")
+    suspend fun approveAdmission(
+        @Header("Authorization") token: String,
+        @Path("id") id: String
+    ): SimpleMessageResponse
+
+    @POST("api/admin/admissions/{id}/reject")
+    suspend fun rejectAdmission(
+        @Header("Authorization") token: String,
+        @Path("id") id: String,
+        @Body request: RejectAdmissionRequest
+    ): SimpleMessageResponse
+
+    @POST("api/admin/admissions/{id}/resend-credentials")
+    suspend fun resendAdmissionCredentials(
+        @Header("Authorization") token: String,
+        @Path("id") id: String
+    ): SimpleMessageResponse
+
+    // Admin Free Weekly AI Course Registrations Queue (separate backend endpoint)
+    @GET("api/admin/ai-registrations")
+    suspend fun getAdminAiRegistrations(
+        @Header("Authorization") token: String,
+        @Query("status") status: String? = null
+    ): ResponseBody
+
+    @POST("api/admin/ai-registrations/{id}/approve")
+    suspend fun approveAiRegistration(
+        @Header("Authorization") token: String,
+        @Path("id") id: String
+    ): SimpleMessageResponse
+
+    @POST("api/admin/ai-registrations/{id}/reject")
+    suspend fun rejectAiRegistration(
+        @Header("Authorization") token: String,
+        @Path("id") id: String,
+        @Body request: RejectAdmissionRequest
+    ): SimpleMessageResponse
+
     @GET("api/enquiries")
     suspend fun getEnquiries(
         @Header("Authorization") token: String
@@ -442,8 +514,8 @@ interface ApiService {
 }
 
 data class AppVersionResponse(
-    @SerializedName("latestVersionCode") val latestVersionCode: Int = 36,
-    @SerializedName("latestVersionName") val latestVersionName: String = "3.6",
+    @SerializedName("latestVersionCode") val latestVersionCode: Int = 37,
+    @SerializedName("latestVersionName") val latestVersionName: String = "3.7",
     @SerializedName("minSupportedVersionCode") val minSupportedVersionCode: Int = 20,
     @SerializedName("forceUpdate") val forceUpdate: Boolean = false,
     @SerializedName("sessionLifetimeDays") val sessionLifetimeDays: Int = 7,

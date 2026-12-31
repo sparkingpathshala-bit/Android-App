@@ -301,6 +301,10 @@ class RepositoryTest {
             return SimpleMessageResponse("Registration successful! Awaiting Admin approval.")
         }
 
+        override suspend fun resendSignupVerification(request: ResendVerificationRequest): SimpleMessageResponse {
+            return SimpleMessageResponse("Verification email sent! Please check your inbox.")
+        }
+
         override suspend fun sendGuardianOtp(request: GuardianOtpSendRequest): SimpleMessageResponse {
             return SimpleMessageResponse("Guardian OTP sent.")
         }
@@ -505,6 +509,65 @@ class RepositoryTest {
         override suspend fun getStudentTransactions(token: String): List<TransactionResponse> {
             return emptyList()
         }
+
+        override suspend fun submitEnquiry(request: SubmitEnquiryRequest): SimpleMessageResponse {
+            val id = "enq_${enquiriesList.size + 1}"
+            enquiriesList.add(
+                EnquiryInfo(
+                    id = id,
+                    name = request.name,
+                    email = request.email,
+                    mobile = request.mobile,
+                    classSelection = request.classSelection,
+                    subject = request.subject,
+                    message = request.message,
+                    status = "pending",
+                    remarks = null,
+                    createdAt = "2026-12-31T10:00:00Z"
+                )
+            )
+            return SimpleMessageResponse("Submitted successfully")
+        }
+
+        override suspend fun getAdmissionFormMeta(): FormMetaResponse =
+            FormMetaResponse(formToken = "tok_test", turnstileSiteKey = null)
+
+        override suspend fun submitCoachingAdmission(
+            fields: Map<String, okhttp3.RequestBody>,
+            photo: okhttp3.MultipartBody.Part?,
+            signature: okhttp3.MultipartBody.Part?
+        ): AdmissionSubmitResponse = AdmissionSubmitResponse(referenceCode = "ADM-TEST-1", message = "Submitted")
+
+        override suspend fun submitAiCourseRegistration(
+            request: AiCourseRegistrationRequest
+        ): AdmissionSubmitResponse = AdmissionSubmitResponse(referenceCode = "AI-TEST-1", message = "Verify email")
+
+        override suspend fun getAdminAdmissions(
+            token: String,
+            status: String?,
+            type: String?
+        ): okhttp3.ResponseBody = "{\"admissions\":[]}".toResponseBody("application/json".toMediaTypeOrNull())
+
+        override suspend fun approveAdmission(token: String, id: String): SimpleMessageResponse =
+            SimpleMessageResponse("Approved")
+
+        override suspend fun rejectAdmission(
+            token: String,
+            id: String,
+            request: RejectAdmissionRequest
+        ): SimpleMessageResponse = SimpleMessageResponse("Rejected")
+
+        override suspend fun resendAdmissionCredentials(token: String, id: String): SimpleMessageResponse =
+            SimpleMessageResponse("Resent")
+
+        override suspend fun getAdminAiRegistrations(token: String, status: String?): okhttp3.ResponseBody =
+            "{\"registrations\":[]}".toResponseBody("application/json".toMediaType())
+
+        override suspend fun approveAiRegistration(token: String, id: String): SimpleMessageResponse =
+            SimpleMessageResponse("AI seat confirmed")
+
+        override suspend fun rejectAiRegistration(token: String, id: String, request: RejectAdmissionRequest): SimpleMessageResponse =
+            SimpleMessageResponse("AI registration rejected")
 
         override suspend fun getEnquiries(token: String): okhttp3.ResponseBody {
             val json = com.google.gson.Gson().toJson(EnquiryResponse(enquiriesList))
@@ -2590,8 +2653,8 @@ class RepositoryTest {
         assertTrue(result.isSuccess)
         val version = result.getOrNull()
         assertNotNull(version)
-        assertEquals(36, version?.latestVersionCode)
-        assertEquals("3.6", version?.latestVersionName)
+        assertEquals(37, version?.latestVersionCode)
+        assertEquals("3.7", version?.latestVersionName)
         assertEquals(7, version?.sessionLifetimeDays)
     }
 

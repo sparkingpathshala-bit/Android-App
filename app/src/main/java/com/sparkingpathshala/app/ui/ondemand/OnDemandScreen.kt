@@ -130,8 +130,7 @@ fun OnDemandScreen(
                     onClick = {
                         showGuestDialog = false
                         onNavigateToSignup()
-                    },
-                    gradientColors = listOf(BrandPrimary, Color(0xFF1565C0))
+                    }
                 )
             },
             dismissButton = {

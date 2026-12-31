@@ -49,7 +49,7 @@ fun LegalTermsDialog(
                     color = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = "Official policies hosted on sparkingpathshala.in",
+                    text = "Effective January 1, 2027 • sparkingpathshala.in",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -100,22 +100,30 @@ fun LegalTermsDialog(
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.primary
                             )
+                            Text(
+                                text = "Last Updated: January 1, 2027",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = "1. Student Data Protection:\n" +
-                                    "Sparking Pathshala is committed to protecting student and educator privacy. We only collect the minimal academic and account data required for coaching delivery, including student name, class standard, contact details, quiz submissions, homework, and fee receipts.\n\n" +
+                                    "Sparking Pathshala is committed to protecting student and educator privacy. We only collect minimal academic and account data required for coaching delivery, including student name, class standard, contact details, parent/guardian mobile (for minors), quiz submissions, homework, fee receipts, and admission or Free Weekly AI Course applications.\n\n" +
                                     "2. Zero Data Selling & Advertising:\n" +
                                     "We never sell, rent, or trade student personal records or academic scores to advertisers or third-party marketing brokers.\n\n" +
                                     "3. Local Data Security & Encryption:\n" +
-                                    "All sensitive credentials, authentication tokens, and downloaded notes are stored with AES-256 GCM encryption. Communications to sparkingpathshala.in utilize TLS 1.3 encryption.\n\n" +
-                                    "4. 7-Day Auto-Logout & Session Security:\n" +
-                                    "Student login sessions remain active for up to 7 days of inactivity. Tokens automatically expire after 7 days to protect account privacy on shared mobile devices.\n\n" +
-                                    "5. Account Deletion & Right to Forget:\n" +
-                                    "Students or guardians have the right to request permanent account deletion at any time via the Profile screen or by contacting privacy@sparkingpathshala.in.\n\n" +
-                                    "6. Grievance Redressal Officer (DPDP Act 2023):\n" +
+                                    "Credentials, authentication tokens, and local database records are protected using AES-256 GCM (Google Tink) and SQLCipher encryption. Network traffic to sparkingpathshala.in uses TLS 1.3 with certificate transparency.\n\n" +
+                                    "4. Session Security & 7-Day Auto-Logout:\n" +
+                                    "Login sessions automatically expire after 7 days to protect shared mobile devices. Temporary passwords issued after admission approval must be changed on first login.\n\n" +
+                                    "5. Verification & Abuse Protection:\n" +
+                                    "Signup verification emails are rate-limited (maximum 2 resends per minute). Public registration forms use Cloudflare Turnstile verification inside a restricted in-app viewer to prevent bot spam and duplicate submissions.\n\n" +
+                                    "6. Account Deletion & Right to Erasure:\n" +
+                                    "Students or guardians may permanently delete their account and associated data at any time via Profile → Delete Account, or by emailing privacy@sparkingpathshala.in.\n\n" +
+                                    "7. Grievance Redressal Officer (DPDP Act, 2027 Update):\n" +
                                     "Designation: Data Protection & Grievance Officer\n" +
                                     "Email: privacy@sparkingpathshala.in / admin@sparkingpathshala.in\n" +
-                                    "Resolution: Acknowledgment within 24 hours, statutory resolution within 15 days.",
+                                    "Resolution: Acknowledgment within 24 hours, statutory resolution within 15 days.\n\n" +
+                                    "© 2027 Sparking Pathshala. All rights reserved.",
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -128,14 +136,26 @@ fun LegalTermsDialog(
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.primary
                             )
+                            Text(
+                                text = "Effective Date: January 1, 2027",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = "1. Educational License:\n" +
-                                    "All study materials, practice question banks, homework assignments, and video tutorials available through Sparking Pathshala are the intellectual property of Sparking Pathshala and its faculty. They are provided solely for personal student learning.\n\n" +
-                                    "2. Prohibited Conduct:\n" +
-                                    "Unauthorized redistribution, bulk scraping, re-uploading to commercial websites, sharing account credentials, or attempting to compromise the platform infrastructure is strictly prohibited and subject to immediate suspension.\n\n" +
-                                    "3. Code of Conduct:\n" +
-                                    "Students engaging in doubt ticket discussions and quiz forums must uphold academic integrity, mutual respect, and courteous communication.",
+                                    "All study materials, practice question banks, homework assignments, quizzes, and resources provided by Sparking Pathshala are the intellectual property of Sparking Pathshala and its faculty, licensed strictly for personal, non-commercial student learning.\n\n" +
+                                    "2. Account Eligibility & Security:\n" +
+                                    "Users must provide accurate details, keep login credentials confidential, complete email verification where required, and replace temporary admission passwords upon first sign-in.\n\n" +
+                                    "3. Prohibited Conduct & Anti-Abuse:\n" +
+                                    "Unauthorized redistribution, scraping, re-uploading to third-party platforms, credential sharing, duplicate spam submissions, bypassing human verification or rate limits, or attempting to compromise platform infrastructure is strictly prohibited and may result in immediate suspension.\n\n" +
+                                    "4. Code of Conduct & Academic Integrity:\n" +
+                                    "Students participating in doubt tickets, homework submissions, and quizzes must maintain academic honesty, mutual respect, and courteous communication.\n\n" +
+                                    "5. Admission & Free Weekly AI Course Forms:\n" +
+                                    "Submission of an Admission Registration or Free Weekly AI Course application does not guarantee enrollment or seat allocation; final approval rests with Sparking Pathshala administration after verification.\n\n" +
+                                    "6. Policy & Service Updates:\n" +
+                                    "These terms apply for 2027 and may be updated as platform features evolve. Continued use of the app constitutes acceptance of updated terms.\n\n" +
+                                    "© 2027 Sparking Pathshala. All rights reserved.",
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -148,14 +168,24 @@ fun LegalTermsDialog(
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.primary
                             )
+                            Text(
+                                text = "Effective Date: January 1, 2027",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = "1. Educational Processing Consent:\n" +
-                                    "By creating an account, you consent to the collection and processing of student information (including performance telemetry, quiz results, attendance records, and faculty notifications) to enhance individual learning progression.\n\n" +
-                                    "2. Minors and Guardian Authorization:\n" +
-                                    "For students under 18 years of age, registration implies consent and authorization from a parent or legal guardian. Parents have full authority to review records, inspect attendance, and manage student enrollment.\n\n" +
-                                    "3. Continuous Compliance:\n" +
-                                    "Sparking Pathshala operates in compliance with India's Digital Personal Data Protection (DPDP) Act and student child privacy standards.",
+                                    "By creating an account or submitting a registration form, you consent to the processing of student information (including quiz results, attendance logs, homework, fee records, and faculty notifications) strictly for delivering and improving educational services.\n\n" +
+                                    "2. Minors & Parent/Guardian Authorization:\n" +
+                                    "For students under 18 years of age (Classes 1–12), registration requires a parent or legal guardian's 10-digit mobile number and explicit consent. Parents/guardians may review records, attendance, and enrollment status at any time.\n\n" +
+                                    "3. Transactional Communications:\n" +
+                                    "You consent to receive essential service emails only (email verification links, admission approval credentials, AI course seat confirmations, and password resets). We do not send third-party promotional spam.\n\n" +
+                                    "4. Withdrawal of Consent & Data Erasure:\n" +
+                                    "Consent may be withdrawn at any time by deleting the account in Profile → Delete Account or emailing privacy@sparkingpathshala.in.\n\n" +
+                                    "5. Regulatory Compliance (2027):\n" +
+                                    "Sparking Pathshala operates in compliance with India's Digital Personal Data Protection (DPDP) Act and child-privacy safeguards.\n\n" +
+                                    "© 2027 Sparking Pathshala. All rights reserved.",
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp,
                                 color = MaterialTheme.colorScheme.onSurface

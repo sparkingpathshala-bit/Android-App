@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,7 +93,7 @@ fun HomeworkScreen(
     var selectedClass by remember { mutableStateOf("All") }
     var filterDownloadedOnly by remember { mutableStateOf(false) }
     var viewingHomework by remember { mutableStateOf<HomeworkEntity?>(null) }
-    val classOptions = remember { listOf("All") + (1..12).map { "Class $it" } }
+    val classOptions = remember { com.sparkingpathshala.app.utils.AppConstants.CLASS_OPTIONS_WITH_ALL }
     var sortOption by remember { mutableStateOf(HomeworkSortOption.LATEST) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showGuestGateDialog by remember { mutableStateOf(false) }
@@ -180,7 +181,7 @@ fun HomeworkScreen(
                             expanded = showSortMenu,
                             onDismissRequest = { showSortMenu = false }
                         ) {
-                            HomeworkSortOption.values().forEach { option ->
+                            HomeworkSortOption.entries.forEach { option ->
                                 DropdownMenuItem(
                                     text = { Text(option.title, color = MaterialTheme.colorScheme.onSurface) },
                                     onClick = {
@@ -203,7 +204,7 @@ fun HomeworkScreen(
             if (isAdmin) {
                 ExtendedFloatingActionButton(
                     onClick = { showUploadDialog = true },
-                    containerColor = BrandPrimary,
+                    containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = Color.White,
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
                     text = { Text("Add Homework / Assignment", fontWeight = FontWeight.Bold) }
@@ -215,20 +216,26 @@ fun HomeworkScreen(
             scaffoldPadding.calculateBottomPadding(),
             paddingValues.calculateBottomPadding()
         )
-        Column(
+        PullToRefreshBox(
+            isRefreshing = isSyncing,
+            onRefresh = { if (!isGuest) viewModel.syncHomework() },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
                     top = scaffoldPadding.calculateTopPadding(),
                     bottom = effectiveBottomPadding
                 )
+        ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
         ) {
             if (isSyncing) {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth(),
-                    color = BrandPrimary,
-                    trackColor = BrandPrimary.copy(alpha = 0.15f)
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
                 )
             }
 
@@ -532,6 +539,7 @@ fun HomeworkScreen(
                     }
                 }
             }
+        }
         }
     }
 

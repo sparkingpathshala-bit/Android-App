@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +73,8 @@ fun HomeTabContent(
     var pendingApprovalsCount by remember { mutableIntStateOf(0) }
     var totalDoubtTicketsCount by remember { mutableIntStateOf(0) }
     var activeQuizzesCount by remember { mutableIntStateOf(0) }
+    var pendingSignupsCount by remember { mutableIntStateOf(0) }
+    var pendingFormsCount by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(user?.id, user?.role) {
         if (user.isAdmin()) {
@@ -79,7 +82,20 @@ fun HomeTabContent(
                 res.onSuccess { totalStudentsCount = it.size }
             }
             viewModel.getPendingStudents { res ->
-                res.onSuccess { pendingApprovalsCount = it.count { s -> s.status == "pending_approval" } }
+                res.onSuccess {
+                    pendingSignupsCount = it.count { s ->
+                        s.status == "pending_approval" || s.status == "pending"
+                    }
+                    pendingApprovalsCount = pendingSignupsCount + pendingFormsCount
+                }
+            }
+            viewModel.getAdminAdmissions { res ->
+                res.onSuccess { list ->
+                    pendingFormsCount = list.count { item ->
+                        (item.status ?: "pending").equals("pending", ignoreCase = true)
+                    }
+                    pendingApprovalsCount = pendingSignupsCount + pendingFormsCount
+                }
             }
             viewModel.getAdminDoubts { res ->
                 res.onSuccess { totalDoubtTicketsCount = it.count { d -> d.status.lowercase() != "resolved" } }
@@ -98,10 +114,20 @@ fun HomeTabContent(
     val guestSelectedClass by viewModel.guestSelectedClass.collectAsState()
     val downloadedCount by viewModel.downloadedCount.collectAsState()
     val syncState by viewModel.syncState.collectAsState()
+    val isRefreshing by viewModel.isRefreshing.collectAsState()
     val isGuest = user.isGuest()
 
     val pendingFees = remember(fees) {
         fees.filter { !it.isPaid }.sumOf { it.amount }
+    }
+    val formattedPendingFees = remember(pendingFees) {
+        val formatter = java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("en-IN"))
+        val rounded = pendingFees.toLong()
+        if (pendingFees == rounded.toDouble()) {
+            "₹${formatter.format(rounded)}"
+        } else {
+            "₹${String.format(java.util.Locale.forLanguageTag("en-IN"), "%,.2f", pendingFees)}"
+        }
     }
     val attendancePercentage: Int? = remember(attendance) {
         val totalAttendanceDays = attendance.size
@@ -168,10 +194,16 @@ fun HomeTabContent(
     val homeScrollState = rememberScrollState()
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Column(
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = { viewModel.syncAll(forceRefresh = true) },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = paddingValues.calculateBottomPadding())
+        ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .verticalScroll(homeScrollState)
         ) {
@@ -284,12 +316,21 @@ fun HomeTabContent(
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
-                                onClick = { viewModel.syncAll() },
+                                onClick = { viewModel.syncAll(forceRefresh = true) },
+                                enabled = !isRefreshing,
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(48.dp)
                                     .background(Color.White.copy(alpha = 0.15f), CircleShape)
                             ) {
-                                Icon(Icons.Default.Refresh, contentDescription = "Sync", tint = Color.White, modifier = Modifier.size(18.dp))
+                                if (isRefreshing) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color.White
+                                    )
+                                } else {
+                                    Icon(Icons.Default.Refresh, contentDescription = "Sync", tint = Color.White, modifier = Modifier.size(20.dp))
+                                }
                             }
 
                             Spacer(modifier = Modifier.width(8.dp))
@@ -297,7 +338,7 @@ fun HomeTabContent(
                             IconButton(
                                 onClick = onNavigateToNotifications,
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(48.dp)
                                     .background(Color.White.copy(alpha = 0.15f), CircleShape)
                             ) {
                                 BadgedBox(
@@ -309,7 +350,7 @@ fun HomeTabContent(
                                         }
                                     }
                                 ) {
-                                    Icon(Icons.Default.Notifications, contentDescription = "Notifications", tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.Notifications, contentDescription = "Notifications", tint = Color.White, modifier = Modifier.size(20.dp))
                                 }
                             }
                         }
@@ -363,7 +404,7 @@ fun HomeTabContent(
                                     Text(
                                         text = when {
                                             isGuest -> "Guest Mode"
-                                            user.isAdmin() -> "$totalStudentsCount Students"
+                                            user.isAdmin() -> "$totalStudentsCount ${if (totalStudentsCount == 1) "Student" else "Students"}"
                                             else -> "$attemptedQuizCount Quizzes"
                                         },
                                         color = Color(0xFF0F172A),
@@ -382,9 +423,16 @@ fun HomeTabContent(
                                 Text(
                                     text = when {
                                         isGuest -> "Explore practice quizzes & library resources"
-                                        user.isAdmin() -> "$pendingApprovalsCount pending approvals • $totalDoubtTicketsCount open doubts"
-                                        totalQuizCount > 0 || pendingHomeworkCount > 0 ->
-                                            "$pendingHomeworkCount homework tasks • $totalQuizCount active quizzes"
+                                        user.isAdmin() -> {
+                                            val apprWord = if (pendingApprovalsCount == 1) "approval" else "approvals"
+                                            val doubtWord = if (totalDoubtTicketsCount == 1) "doubt" else "doubts"
+                                            "$pendingApprovalsCount pending $apprWord • $totalDoubtTicketsCount open $doubtWord"
+                                        }
+                                        totalQuizCount > 0 || pendingHomeworkCount > 0 -> {
+                                            val taskWord = if (pendingHomeworkCount == 1) "task" else "tasks"
+                                            val quizWord = if (totalQuizCount == 1) "quiz" else "quizzes"
+                                            "$pendingHomeworkCount homework $taskWord • $totalQuizCount active $quizWord"
+                                        }
                                         else -> "Ready for a quick practice quiz?"
                                     },
                                     color = Color.White.copy(alpha = 0.90f),
@@ -396,7 +444,7 @@ fun HomeTabContent(
                                     shape = RoundedCornerShape(20.dp),
                                     color = Color.White,
                                     modifier = Modifier.clickable {
-                                        if (user.isAdmin()) onNavigateToAdminQuizzes() else onNavigateToQuiz()
+                                        if (user.isAdmin()) onNavigateToAdminApprovals() else onNavigateToQuiz()
                                     }
                                 ) {
                                     Text(
@@ -443,7 +491,7 @@ fun HomeTabContent(
                             )
                         }
                         TextButton(
-                            onClick = { viewModel.syncAll() },
+                            onClick = { viewModel.syncAll(forceRefresh = true) },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Text("Retry", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = errColors.content)
@@ -708,7 +756,7 @@ fun HomeTabContent(
                         val isDue = pendingFees > 0
                         StatCard(
                             title = "Pending Fees",
-                            value = "₹$pendingFees",
+                            value = formattedPendingFees,
                             icon = Icons.Default.CurrencyRupee,
                             iconColor = semanticSurfaceColors(if (isDue) SemanticTone.ERROR else SemanticTone.SUCCESS).content,
                             onClick = onNavigateToFees,
@@ -771,6 +819,10 @@ fun HomeTabContent(
                 }
             } else {
                 // Admin Health Overview
+                val adminPrimary = semanticSurfaceColors(SemanticTone.PRIMARY).content
+                val adminSuccess = semanticSurfaceColors(SemanticTone.SUCCESS).content
+                val adminError = semanticSurfaceColors(SemanticTone.ERROR).content
+                val adminWarn = semanticSurfaceColors(SemanticTone.WARNING).content
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -785,7 +837,7 @@ fun HomeTabContent(
                             title = "Total Enrolled",
                             value = "$totalStudentsCount",
                             icon = Icons.Default.People,
-                            iconColor = BrandPrimary,
+                            iconColor = adminPrimary,
                             onClick = onNavigateToAdminStudents,
                             modifier = Modifier.weight(1f)
                         ) {
@@ -797,11 +849,11 @@ fun HomeTabContent(
                             title = "Pending Approvals",
                             value = "$pendingApprovalsCount",
                             icon = Icons.Default.HowToReg,
-                            iconColor = if (hasPending) StatusError else StatusSuccess,
+                            iconColor = if (hasPending) adminError else adminSuccess,
                             onClick = onNavigateToAdminApprovals,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text(if (hasPending) "Review Required" else "All Cleared", fontSize = 11.sp, color = if (hasPending) StatusError else StatusSuccess, fontWeight = FontWeight.Bold)
+                            Text(if (hasPending) "Review Required" else "All Cleared", fontSize = 11.sp, color = if (hasPending) adminError else adminSuccess, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -813,7 +865,7 @@ fun HomeTabContent(
                             title = "Open Doubts",
                             value = "$totalDoubtTicketsCount",
                             icon = Icons.AutoMirrored.Filled.LiveHelp,
-                            iconColor = BrandAccent,
+                            iconColor = adminWarn,
                             onClick = onNavigateToOnDemand,
                             modifier = Modifier.weight(1f)
                         ) {
@@ -824,7 +876,7 @@ fun HomeTabContent(
                             title = "Active Quizzes",
                             value = "$activeQuizzesCount",
                             icon = Icons.Default.Extension,
-                            iconColor = StatusSuccess,
+                            iconColor = adminSuccess,
                             onClick = onNavigateToAdminQuizzes,
                             modifier = Modifier.weight(1f)
                         ) {
@@ -934,6 +986,7 @@ fun HomeTabContent(
                 }
             }
 
+            if (!user.isAdmin()) {
             Spacer(modifier = Modifier.height(24.dp))
 
             // Daily Practice Quiz Prompt
@@ -983,8 +1036,10 @@ fun HomeTabContent(
                     )
                 }
             }
+            }
 
             Spacer(modifier = Modifier.height(32.dp))
+        }
         }
 
         // Pinned Status Bar Scrim

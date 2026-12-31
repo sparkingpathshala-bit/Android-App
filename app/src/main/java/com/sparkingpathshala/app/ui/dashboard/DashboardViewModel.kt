@@ -117,7 +117,7 @@ class DashboardViewModel(
         }
     }
 
-    fun syncAll() {
+    fun syncAll(forceRefresh: Boolean = false) {
         val currentUser = user.value
         if (currentUser == null || currentUser.isGuest()) {
             _syncState.value = SyncState.Success
@@ -135,7 +135,7 @@ class DashboardViewModel(
                         add(launch { runCatching { repository.syncFees() }.onFailure { hasError = true } })
                         add(launch { runCatching { repository.syncQuizzes() }.onFailure { hasError = true } })
                     }
-                    add(launch { runCatching { repository.syncStudyMaterials() }.onFailure { hasError = true } })
+                    add(launch { runCatching { repository.syncStudyMaterials(forceRefresh = forceRefresh) }.onFailure { hasError = true } })
                     add(launch { runCatching { repository.syncHomework() }.onFailure { hasError = true } })
                     add(
                         launch {
@@ -270,9 +270,14 @@ class DashboardViewModel(
         return repository.getQuestions(quizId)
     }
 
-    fun syncStudyMaterials() {
+    private val _isMaterialsSyncing = MutableStateFlow(false)
+    val isMaterialsSyncing: StateFlow<Boolean> = _isMaterialsSyncing.asStateFlow()
+
+    fun syncStudyMaterials(forceRefresh: Boolean = false) {
         viewModelScope.launch {
-            runCatching { repository.syncStudyMaterials() }
+            _isMaterialsSyncing.value = true
+            runCatching { repository.syncStudyMaterials(forceRefresh = forceRefresh) }
+            _isMaterialsSyncing.value = false
         }
     }
 
@@ -312,10 +317,15 @@ class DashboardViewModel(
         }
     }
 
+    private val _isNotificationsSyncing = MutableStateFlow(false)
+    val isNotificationsSyncing: StateFlow<Boolean> = _isNotificationsSyncing.asStateFlow()
+
     fun syncNotifications() {
         viewModelScope.launch {
+            _isNotificationsSyncing.value = true
             runCatching { repository.syncNotifications() }
                 .onSuccess { lastNotificationSyncMs = clockMs() }
+            _isNotificationsSyncing.value = false
         }
     }
 
@@ -573,6 +583,46 @@ class DashboardViewModel(
         viewModelScope.launch {
             val res = repository.syncQuizzes()
             onResult?.invoke(res)
+        }
+    }
+
+    fun getAdminAdmissions(
+        status: String? = null,
+        type: String? = null,
+        onResult: (Result<List<AdminAdmissionItem>>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(repository.getAdminAdmissions(status, type))
+        }
+    }
+
+    fun approveAdmission(id: String, onResult: (Result<String>) -> Unit) {
+        viewModelScope.launch {
+            onResult(repository.approveAdmission(id))
+        }
+    }
+
+    fun rejectAdmission(id: String, reason: String, onResult: (Result<String>) -> Unit) {
+        viewModelScope.launch {
+            onResult(repository.rejectAdmission(id, reason))
+        }
+    }
+
+    fun approveAiRegistration(id: String, onResult: (Result<String>) -> Unit) {
+        viewModelScope.launch {
+            onResult(repository.approveAiRegistration(id))
+        }
+    }
+
+    fun rejectAiRegistration(id: String, reason: String, onResult: (Result<String>) -> Unit) {
+        viewModelScope.launch {
+            onResult(repository.rejectAiRegistration(id, reason))
+        }
+    }
+
+    fun resendAdmissionCredentials(id: String, onResult: (Result<String>) -> Unit) {
+        viewModelScope.launch {
+            onResult(repository.resendAdmissionCredentials(id))
         }
     }
 

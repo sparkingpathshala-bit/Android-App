@@ -214,9 +214,11 @@ object SecurityUtils {
             val decrypted = cipher.doFinal(cipherBytes)
             String(decrypted, Charsets.UTF_8)
         } catch (t: Throwable) {
-            try {
-                android.util.Log.w("SecurityUtils", "Token decrypt failed: ${t.javaClass.simpleName}")
-            } catch (_: Throwable) {}
+            if (com.sparkingpathshala.app.BuildConfig.DEBUG) {
+                try {
+                    android.util.Log.w("SecurityUtils", "Token decrypt failed: ${t.javaClass.simpleName}")
+                } catch (_: Throwable) {}
+            }
             ""
         }
     }

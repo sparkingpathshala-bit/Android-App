@@ -145,8 +145,10 @@ fun FeesScreen(
     var selectedFeeForReceipt by remember { mutableStateOf<FeeEntity?>(null) }
 
     fun refreshData() {
-        viewModel.syncAll()
+        viewModel.syncAll(forceRefresh = true)
+        isLoadingProofs = true
         viewModel.getStudentTransactions { result ->
+            isLoadingProofs = false
             result.onSuccess { list ->
                 proofsList = list
             }

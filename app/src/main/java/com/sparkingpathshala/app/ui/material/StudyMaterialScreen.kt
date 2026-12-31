@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +60,7 @@ fun StudyMaterialScreen(
     isPremiumOnly: Boolean = false
 ) {
     val materials by viewModel.studyMaterials.collectAsState()
+    val isMaterialsSyncing by viewModel.isMaterialsSyncing.collectAsState()
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
@@ -370,6 +373,13 @@ fun StudyMaterialScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        PullToRefreshBox(
+            isRefreshing = isMaterialsSyncing,
+            onRefresh = { viewModel.syncStudyMaterials(forceRefresh = true) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        ) {
         if (filteredAndSortedMaterials.isEmpty()) {
             EmptyStateView(
                 icon = if (filterDownloadedOnly) Icons.Default.CloudDownload else Icons.AutoMirrored.Filled.MenuBook,
@@ -377,6 +387,7 @@ fun StudyMaterialScreen(
                 subtitle = if (filterDownloadedOnly) "Tap Download on any study material to access and read it offline anytime." else "Try adjusting your search terms or filters to find study guides and notes.",
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 32.dp)
             )
         } else {
@@ -499,6 +510,7 @@ fun StudyMaterialScreen(
                     }
                 }
             }
+        }
         }
 
         // Guest Mode Download Gate Dialog
@@ -727,16 +739,22 @@ fun MaterialCardItem(
 
 fun openPdfFile(context: Context, filePath: String) {
     val file = File(filePath)
-    if (!file.exists()) {
-        Toast.makeText(context, "Note file does not exist. Please re-download.", Toast.LENGTH_SHORT).show()
+    if (!file.exists() || file.length() == 0L) {
+        if (file.exists()) file.delete()
+        Toast.makeText(context, "Note file is missing or corrupted. Please re-download.", Toast.LENGTH_SHORT).show()
         return
     }
     
-    val uri = FileProvider.getUriForFile(
-        context,
-        "com.sparkingpathshala.app.fileprovider",
-        file
-    )
+    val uri = try {
+        FileProvider.getUriForFile(
+            context,
+            "com.sparkingpathshala.app.fileprovider",
+            file
+        )
+    } catch (_: Exception) {
+        Toast.makeText(context, "Unable to open this file path. Please re-download.", Toast.LENGTH_SHORT).show()
+        return
+    }
 
     val mimeType = when (file.extension.lowercase()) {
         "png" -> "image/png"
@@ -757,10 +775,10 @@ fun openPdfFile(context: Context, filePath: String) {
         val chooser = Intent.createChooser(intent, "Open file with")
         chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(chooser)
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         Toast.makeText(
             context,
-            "No application found to open this file. Please install a compatible viewer (e.g., PDF Reader or Gallery).",
+            "No application found to open this file. Please install a PDF viewer (e.g., Google Drive PDF Viewer or Adobe Acrobat).",
             Toast.LENGTH_LONG
         ).show()
     }

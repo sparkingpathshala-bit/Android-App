@@ -50,7 +50,7 @@ open class FakeAppRepository : AppRepository {
     override suspend fun syncAttendance(): Result<Unit> = Result.success(Unit)
 
     override fun getStudyMaterials(): Flow<List<StudyMaterialEntity>> = flowOf(emptyList())
-    override suspend fun syncStudyMaterials(): Result<Unit> = Result.success(Unit)
+    override suspend fun syncStudyMaterials(forceRefresh: Boolean): Result<Unit> = Result.success(Unit)
     override suspend fun downloadMaterial(context: Context, materialId: String): Result<Unit> = Result.success(Unit)
     override suspend fun deleteDownloadedMaterial(materialId: String) {}
     override suspend fun deleteDownloadedHomework(homeworkId: String) {}
@@ -99,6 +99,7 @@ open class FakeAppRepository : AppRepository {
     override suspend fun updateStudentStatus(id: String, status: String): Result<Unit> = Result.success(Unit)
     override suspend fun updateStudent(id: String, request: UpdateStudentRequest): Result<Unit> = Result.success(Unit)
 
+    override suspend fun submitEnquiry(request: com.sparkingpathshala.app.data.remote.SubmitEnquiryRequest): Result<String> = Result.success("Submitted")
     override suspend fun getAdminEnquiries(): Result<List<EnquiryInfo>> = Result.success(emptyList())
     override fun listenToEnquiriesStream(onUpdate: () -> Unit): okhttp3.Call? = null
     override suspend fun updateAdminEnquiry(id: String, request: UpdateEnquiryRequest): Result<Unit> = Result.success(Unit)

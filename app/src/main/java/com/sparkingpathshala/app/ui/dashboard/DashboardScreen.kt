@@ -48,39 +48,47 @@ fun DashboardScreen(
     val scope = rememberCoroutineScope()
     val user by viewModel.user.collectAsState()
     val guestSelectedClass by viewModel.guestSelectedClass.collectAsState()
+    val unreadNotifCount by viewModel.unreadNotificationCount.collectAsState()
 
     LaunchedEffect(drawerState.isOpen) {
         onDrawerStateChanged(drawerState.isOpen)
     }
 
     val context = LocalContext.current
-    var wasOffline by remember { mutableStateOf(false) }
+    val wasOfflineRef = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     var showLogoutDialog by remember { mutableStateOf(false) }
 
     DisposableEffect(context) {
         val connectivityManager = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
         val activeNetwork = connectivityManager?.activeNetwork
         val capabilities = connectivityManager?.getNetworkCapabilities(activeNetwork)
-        wasOffline = !(capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true)
+        wasOfflineRef.set(!(capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true))
 
         val callback = object : android.net.ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: android.net.Network) {
-                if (wasOffline) {
-                    wasOffline = false
-                    // Silent background sync when reconnecting - no intrusive banners or popups
-                    viewModel.syncAll()
+                if (wasOfflineRef.compareAndSet(true, false)) {
+                    // Dispatch onto main thread safely when reconnecting
+                    mainHandler.post { viewModel.syncAll(forceRefresh = true) }
                 }
             }
 
             override fun onLost(network: android.net.Network) {
-                wasOffline = true
+                wasOfflineRef.set(true)
             }
         }
 
         val request = android.net.NetworkRequest.Builder()
             .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
-        connectivityManager?.registerNetworkCallback(request, callback)
+        try {
+            connectivityManager?.registerNetworkCallback(request, callback)
+        } catch (e: SecurityException) {
+            if (com.sparkingpathshala.app.BuildConfig.DEBUG) {
+                android.util.Log.w("DashboardScreen", "Unable to register network callback: ${e.javaClass.simpleName}")
+            }
+        } catch (_: IllegalStateException) {
+        }
 
         onDispose {
             try {
@@ -117,8 +125,7 @@ fun DashboardScreen(
         drawerContent = {
             DashboardDrawerContent(
                 user = user,
-                currentTab = currentTab,
-                onTabSelected = onTabSelected,
+                unreadNotificationCount = unreadNotifCount,
                 onClose = { scope.launch { drawerState.close() } },
                 onNavigateToAdminStudents = onNavigateToAdminStudents,
                 onNavigateToAdminRecords = onNavigateToAdminRecords,
@@ -127,7 +134,6 @@ fun DashboardScreen(
                 onNavigateToAdminHomework = onNavigateToAdminHomework,
                 onNavigateToAdminQuizzes = onNavigateToAdminQuizzes,
                 onNavigateToAdminEnquiries = onNavigateToAdminEnquiries,
-                onNavigateToHomework = onNavigateToHomework,
                 onNavigateToAttendance = onNavigateToAttendance,
                 onNavigateToFees = onNavigateToFees,
                 onNavigateToResults = onNavigateToResults,

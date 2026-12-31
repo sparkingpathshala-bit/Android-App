@@ -455,16 +455,26 @@ internal class DoubtNotificationRepositoryDelegate(
                         idStr in state.readIds ||
                         (parsedTime != null && state.markedAllReadBeforeMs > 0L && parsedTime <= state.markedAllReadBeforeMs)
 
+                    val parsedRoute = item.linkTab?.takeIf { it.isNotBlank() } ?: run {
+                        val combinedText = "${item.title} ${item.message}".lowercase()
+                        when {
+                            combinedText.contains("admission form") ||
+                                combinedText.contains("new student registration") ||
+                                combinedText.contains("ai course") -> "admin_approvals"
+                            else -> null
+                        }
+                    }
+
                     NotificationEntity(
                         id = idStr,
-                        recipientRole = "student",
+                        recipientRole = "all",
                         targetClass = "All",
                         targetUserId = uid,
                         title = item.title,
                         message = item.message,
                         category = item.type.uppercase(),
                         isRead = alreadyRead,
-                        actionRoute = item.linkTab,
+                        actionRoute = parsedRoute,
                         timestamp = time,
                         userId = uid
                     )
@@ -472,6 +482,124 @@ internal class DoubtNotificationRepositoryDelegate(
                 if (entities.isNotEmpty()) {
                     support.notificationDao.insertNotifications(entities)
                 }
+
+                // Synthesize live admin alerts ONLY for pending items not already represented by a server notification
+                val currentUser = runCatching { support.userDao.getUserDirect() }.getOrNull()
+                if (currentUser != null && currentUser.isAdmin()) {
+                    val serverNotificationTexts = entities.map { "${it.title} ${it.message}".lowercase() }
+                    val adminAlerts = mutableListOf<NotificationEntity>()
+                    val activeSignupAlertIds = mutableSetOf<String>()
+                    val pendingStudentsResult = runCatching { api.getPendingStudents(token).students }
+                    pendingStudentsResult.onSuccess { list ->
+                        list.filter {
+                            it.status.equals("pending_approval", ignoreCase = true) ||
+                                it.status.equals("pending", ignoreCase = true)
+                        }.forEach { student ->
+                            val alertId = "pending_signup_${student.id}"
+                            val studentKey = student.name.trim().lowercase()
+                            val emailKey = student.email.trim().lowercase()
+                            val coveredByServer = serverNotificationTexts.any { text ->
+                                (text.contains("registration") || text.contains("signup")) &&
+                                    ((studentKey.isNotBlank() && text.contains(studentKey)) ||
+                                        (emailKey.isNotBlank() && text.contains(emailKey)))
+                            }
+                            if (!coveredByServer) {
+                                activeSignupAlertIds += alertId
+                            }
+                            if (!coveredByServer && alertId !in state.deletedIds) {
+                                val alreadyRead = alertId in localReadIds || alertId in state.readIds
+                                adminAlerts += NotificationEntity(
+                                    id = alertId,
+                                    recipientRole = "admin",
+                                    targetClass = "All",
+                                    targetUserId = uid,
+                                    title = "Pending Signup Approval",
+                                    message = "${student.name} (${student.classSelection}) • ${student.email} is waiting for admin approval.",
+                                    category = "SIGNUP",
+                                    isRead = alreadyRead,
+                                    priority = "HIGH",
+                                    actionRoute = "admin_approvals",
+                                    timestamp = System.currentTimeMillis(),
+                                    userId = uid
+                                )
+                            }
+                        }
+                    }
+
+                    val activeAdmissionAlertIds = mutableSetOf<String>()
+                    val pendingFormsResult = runCatching {
+                        val raw = api.getAdminAdmissions(token).string().trim()
+                        parseAdminAdmissionsJson(raw, defaultFormType = "admission")
+                            .filter { (it.status ?: "pending").equals("pending", ignoreCase = true) }
+                    }
+                    val pendingAiResult = runCatching {
+                        val raw = api.getAdminAiRegistrations(token).string().trim()
+                        parseAdminAdmissionsJson(raw, defaultFormType = "ai_course")
+                            .filter { (it.status ?: "pending").equals("pending", ignoreCase = true) }
+                    }
+                    val combinedPendingForms = buildList {
+                        pendingFormsResult.getOrNull()?.let(::addAll)
+                        pendingAiResult.getOrNull()?.let(::addAll)
+                    }
+                    combinedPendingForms.forEach { item ->
+                        val isAi = (item.formType ?: "").contains("ai", ignoreCase = true) ||
+                            (item.referenceCode ?: "").uppercase().startsWith("AI-") ||
+                            (item.referenceCode ?: "").uppercase().startsWith("SPAI")
+                        val prefix = if (isAi) "pending_ai_" else "pending_admission_"
+                        val alertId = "$prefix${item.id}"
+                        val refKey = item.referenceCode.orEmpty().trim().lowercase()
+                        val nameKey = item.studentName.orEmpty().trim().lowercase()
+                        val coveredByServer = serverNotificationTexts.any { text ->
+                            (refKey.isNotBlank() && text.contains(refKey)) ||
+                                ((text.contains("admission") || text.contains("ai course")) &&
+                                    nameKey.isNotBlank() && text.contains(nameKey))
+                        }
+                        if (!coveredByServer) {
+                            activeAdmissionAlertIds += alertId
+                        }
+                        if (!coveredByServer && alertId !in state.deletedIds) {
+                            val alreadyRead = alertId in localReadIds || alertId in state.readIds
+                            val applicant = item.studentName ?: "Applicant"
+                            val cls = item.classSelection ?: "—"
+                            adminAlerts += NotificationEntity(
+                                id = alertId,
+                                recipientRole = "admin",
+                                targetClass = "All",
+                                targetUserId = uid,
+                                title = if (isAi) "New AI Course Application" else "New Admission Registration",
+                                message = "$applicant ($cls) • ${item.email ?: item.mobile ?: "—"} is waiting for approval.",
+                                category = if (isAi) "AI_COURSE" else "ADMISSION",
+                                isRead = alreadyRead,
+                                priority = "HIGH",
+                                actionRoute = "admin_approvals",
+                                timestamp = parseNotificationTimestampMillis(item.createdAt) ?: System.currentTimeMillis(),
+                                userId = uid
+                            )
+                        }
+                    }
+
+                    // Clean up resolved synthetic alerts only for feeds that fetched cleanly
+                    val existingIds = runCatching { support.notificationDao.getNotificationIdsForUser(uid) }.getOrElse { emptyList() }
+                    existingIds.forEach { existingId ->
+                        val staleSignup = pendingStudentsResult.isSuccess &&
+                            existingId.startsWith("pending_signup_") &&
+                            existingId !in activeSignupAlertIds
+                        val staleAdmission = pendingFormsResult.isSuccess &&
+                            existingId.startsWith("pending_admission_") &&
+                            existingId !in activeAdmissionAlertIds
+                        val staleAi = pendingAiResult.isSuccess &&
+                            existingId.startsWith("pending_ai_") &&
+                            existingId !in activeAdmissionAlertIds
+                        if (staleSignup || staleAdmission || staleAi) {
+                            support.notificationDao.deleteNotification(uid, existingId)
+                        }
+                    }
+
+                    if (adminAlerts.isNotEmpty()) {
+                        support.notificationDao.insertNotifications(adminAlerts)
+                    }
+                }
+
                 support.lastNotificationsSyncUserId = uid
                 support.lastNotificationsSyncIso = Instant.now().toString()
                 Result.success(Unit)

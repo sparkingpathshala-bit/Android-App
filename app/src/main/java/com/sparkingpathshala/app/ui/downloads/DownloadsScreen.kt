@@ -160,7 +160,7 @@ fun DownloadsScreen(
                 PrimaryTabRow(
                     selectedTabIndex = selectedTab,
                     containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = BrandPrimary
+                    contentColor = MaterialTheme.colorScheme.primary
                 ) {
                     Tab(
                         selected = selectedTab == 0,
@@ -183,11 +183,9 @@ fun DownloadsScreen(
                         }
                     )
                 }
-            }
 
-            Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
-            if (!isGuest) {
                 com.sparkingpathshala.app.ui.common.AppSearchField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
@@ -197,7 +195,10 @@ fun DownloadsScreen(
                         .padding(horizontal = 16.dp, vertical = 6.dp)
                 )
             }
-            if (selectedTab == 1 && !isGuest) {
+
+            if (isGuest) return@Column
+
+            if (selectedTab == 1) {
                 Text(
                     text = "Offline homework attachments are automatically retained for 30 days to save storage.",
                     fontSize = 12.sp,

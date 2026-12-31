@@ -9,7 +9,6 @@ import com.sparkingpathshala.app.data.repository.AppRepositoryImpl
 import com.sparkingpathshala.app.security.PlayIntegrityManager
 import com.sparkingpathshala.app.ui.auth.AuthUiState
 import com.sparkingpathshala.app.ui.auth.AuthViewModel
-import com.sparkingpathshala.app.ui.auth.GuardianOtpUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -69,7 +68,7 @@ class GuardianConsentAndIntegrityTest {
     }
 
     @Test
-    fun minorSignup_requiresVerifiedGuardianMobileOtpConsent() = runBlocking {
+    fun minorSignup_requiresParentMobileAndConsent_withoutBlockingOtp() = runBlocking {
         var capturedRequest: SignupRequest? = null
         val trackingApi = object : RepositoryTest.FakeApiService() {
             override suspend fun signup(request: SignupRequest): SimpleMessageResponse {
@@ -80,30 +79,18 @@ class GuardianConsentAndIntegrityTest {
         val repo = buildRepo(trackingApi)
         val viewModel = trackedViewModel(repo, "minor")
 
-        // Attempt minor signup without verifying guardian OTP -> rejected cleanly
-        viewModel.signup("Aarav", "aarav@test.com", "Class 8", "9876543210", "Pass@1234", parentsMobile = "9988776655", isMinor = true)
+        // Missing/invalid parent mobile is rejected cleanly
+        viewModel.signup("Aarav", "aarav@test.com", "Class 8", "9876543210", "Pass@1234", parentsMobile = "12345", isMinor = true)
         assertTrue(viewModel.uiState.value is AuthUiState.Error)
         assertEquals(null, capturedRequest)
 
-        // Complete Guardian OTP send & verify flow (awaits Dispatchers.IO inside repository)
-        viewModel.sendGuardianOtp("9988776655", "aarav@test.com")
-        val sentState = withTimeout(5000L) {
-            viewModel.guardianOtpState.first {
-                it !is GuardianOtpUiState.Idle && it !is GuardianOtpUiState.Sending
-            }
-        }
-        assertTrue("Expected OtpSent but got $sentState", sentState is GuardianOtpUiState.OtpSent)
+        // Unchecked consent is rejected cleanly
+        viewModel.signup("Aarav", "aarav@test.com", "Class 8", "9876543210", "Pass@1234", parentsMobile = "9988776655", isMinor = true, guardianConsentAccepted = false)
+        assertTrue(viewModel.uiState.value is AuthUiState.Error)
+        assertEquals(null, capturedRequest)
 
-        viewModel.verifyGuardianOtp("9988776655", "123456")
-        val verifiedState = withTimeout(5000L) {
-            viewModel.guardianOtpState.first {
-                it !is GuardianOtpUiState.OtpSent && it !is GuardianOtpUiState.Verifying
-            }
-        }
-        assertTrue("Expected Verified but got $verifiedState", verifiedState is GuardianOtpUiState.Verified)
-
-        // Now minor signup succeeds and includes verifiable consent metadata
-        viewModel.signup("Aarav", "aarav@test.com", "Class 8", "9876543210", "Pass@1234", parentsMobile = "9988776655", isMinor = true)
+        // Valid 10-digit parent mobile + consent succeeds directly (no OTP endpoint required)
+        viewModel.signup("Aarav", "aarav@test.com", "Class 8", "9876543210", "Pass@1234", parentsMobile = "9988776655", isMinor = true, guardianConsentAccepted = true)
         val signupState = withTimeout(5000L) {
             viewModel.uiState.first {
                 it !is AuthUiState.Idle && it !is AuthUiState.Loading && it !is AuthUiState.Error
@@ -113,8 +100,8 @@ class GuardianConsentAndIntegrityTest {
         assertNotNull(capturedRequest)
         assertEquals("9988776655", capturedRequest?.parentsMobile)
         assertEquals(true, capturedRequest?.isMinor)
+        assertEquals(true, capturedRequest?.guardianConsent)
         assertEquals(true, capturedRequest?.guardianConsentVerified)
-        assertEquals("guardian_token_9988776655", capturedRequest?.guardianOtpToken)
         assertNotNull(capturedRequest?.consentTimestamp)
     }
 

@@ -146,9 +146,9 @@ fun QuizListScreen(
     }
 
     val isDark = LocalThemeIsDark.current
-    val brandColor = if (isDark) BrandAccent else BrandPrimary
+    val brandColor = MaterialTheme.colorScheme.primary
     val cardBg = MaterialTheme.colorScheme.surface
-    val cardBorderColor = if (isDark) BrandAccent.copy(alpha = 0.3f) else BrandPrimary.copy(alpha = 0.15f)
+    val cardBorderColor = if (isDark) BrandAccent.copy(alpha = 0.3f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
 
     val streams = remember { listOf("All", "PCM", "PCB", "Arts", "Commerce") }
     var selectedStream by remember { mutableStateOf("All") }
@@ -161,7 +161,7 @@ fun QuizListScreen(
                     listOf("Math", "Hindi", "English", "EVS", "SST", "Computer", "GK", "Mental Math")
                 }
                 numberPart in 6..9 -> {
-                    listOf("Math", "Hindi", "English", "EVS", "SST", "Computer", "GK", "Hindi Grammar", "English Grammar", "Sanskrit")
+                    listOf("Math", "Science", "Hindi", "English", "SST", "Computer", "GK", "Hindi Grammar", "English Grammar", "Sanskrit")
                 }
                 else -> { // Class 10 to 12
                     when (selectedStream) {

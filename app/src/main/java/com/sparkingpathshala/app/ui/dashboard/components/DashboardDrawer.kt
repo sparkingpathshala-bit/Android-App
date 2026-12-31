@@ -19,16 +19,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sparkingpathshala.app.data.local.*
-import com.sparkingpathshala.app.ui.navigation.BottomBarScreen
 import com.sparkingpathshala.app.ui.theme.AppPrimaryButton
 import com.sparkingpathshala.app.ui.theme.BrandAccent
 import com.sparkingpathshala.app.ui.theme.BrandGradient
+import com.sparkingpathshala.app.utils.AppConstants
 
 @Composable
 fun DashboardDrawerContent(
     user: UserEntity?,
-    currentTab: BottomBarScreen,
-    onTabSelected: (BottomBarScreen) -> Unit,
+    unreadNotificationCount: Int = 0,
     onClose: () -> Unit,
     onNavigateToAdminStudents: () -> Unit,
     onNavigateToAdminRecords: (Int) -> Unit,
@@ -37,7 +36,6 @@ fun DashboardDrawerContent(
     onNavigateToAdminHomework: () -> Unit,
     onNavigateToAdminQuizzes: () -> Unit,
     onNavigateToAdminEnquiries: () -> Unit,
-    onNavigateToHomework: () -> Unit,
     onNavigateToAttendance: () -> Unit,
     onNavigateToFees: () -> Unit,
     onNavigateToResults: () -> Unit,
@@ -53,47 +51,79 @@ fun DashboardDrawerContent(
 ) {
     ModalDrawerSheet(
         modifier = Modifier
-            .width(310.dp)
+            .widthIn(max = 316.dp)
             .fillMaxHeight(),
+        drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
         drawerContainerColor = MaterialTheme.colorScheme.surface,
         windowInsets = WindowInsets(0, 0, 0, 0)
     ) {
-        // Header
+        // Header with user initials avatar
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(BrandGradient)
                 .statusBarsPadding()
-                .padding(top = 16.dp, bottom = 20.dp, start = 20.dp, end = 20.dp)
+                .padding(top = 18.dp, bottom = 20.dp, start = 18.dp, end = 12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(
-                        text = "Sparking Pathshala",
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = user?.name ?: "Student",
-                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (user.isAdmin()) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    val avatarInitials = remember(user?.name, user?.role) {
+                        if (user.isGuest()) "G"
+                        else (user?.name ?: "S")
+                            .split(" ")
+                            .filter { it.isNotBlank() }
+                            .take(2)
+                            .mapNotNull { it.firstOrNull()?.uppercase() }
+                            .joinToString("")
+                            .ifEmpty { "SP" }
+                    }
+                    Surface(
+                        modifier = Modifier.size(44.dp),
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                        color = Color.White.copy(alpha = 0.2f),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.4f))
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = avatarInitials,
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 16.sp
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (user?.role == "billing_admin") "Role: Billing Administrator" else "Role: Administrator",
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f),
-                            fontSize = 12.sp
+                            text = "Sparking Pathshala",
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
-                    } else if (user.isGuest()) {
+                        Text(
+                            text = if (user.isGuest()) "Guest Explorer" else (user?.name ?: "Student"),
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.92f),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        if (user.isAdmin()) {
+                            Text(
+                                text = if (user?.role == "billing_admin") "Billing Administrator" else "Administrator & Faculty",
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f),
+                                fontSize = 11.sp
+                            )
+                        } else if (user.isGuest()) {
                         var showClassPicker by remember { mutableStateOf(false) }
-                        val guestClasses = remember { (1..12).map { "Class $it" } + listOf("JEE/NEET Prep", "Government Exams") }
+                        val guestClasses = remember { AppConstants.ALL_CLASSES + listOf("JEE/NEET Prep", "Government Exams") }
                         Box {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
@@ -143,16 +173,18 @@ fun DashboardDrawerContent(
                             }
                         }
                     } else {
+                        val safeClass = user?.classLevel?.takeIf { it.isNotBlank() && !it.equals("N/A", ignoreCase = true) }
                         Text(
-                            text = "Class: ${user?.classLevel ?: "Class 10"}",
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f),
-                            fontSize = 12.sp
+                            text = safeClass?.let { "Class: $it" } ?: "Student Account",
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f),
+                            fontSize = 11.sp
                         )
+                    }
                     }
                 }
                 IconButton(
                     onClick = onClose,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
@@ -258,25 +290,25 @@ fun DashboardDrawerContent(
                 )
 
                 NavigationDrawerItem(
-                    label = { Text("Fee Records", fontWeight = FontWeight.Medium) },
+                    label = { Text("Test Results", fontWeight = FontWeight.Medium) },
                     selected = false,
                     onClick = {
                         onClose()
                         onNavigateToAdminRecords(1)
                     },
-                    icon = { Icon(Icons.Default.Receipt, contentDescription = null) },
+                    icon = { Icon(Icons.Default.Assessment, contentDescription = null) },
                     colors = drawerItemColors,
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
 
                 NavigationDrawerItem(
-                    label = { Text("Test Results", fontWeight = FontWeight.Medium) },
+                    label = { Text("Fee Records", fontWeight = FontWeight.Medium) },
                     selected = false,
                     onClick = {
                         onClose()
                         onNavigateToAdminRecords(2)
                     },
-                    icon = { Icon(Icons.Default.Assessment, contentDescription = null) },
+                    icon = { Icon(Icons.Default.Receipt, contentDescription = null) },
                     colors = drawerItemColors,
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
@@ -344,6 +376,19 @@ fun DashboardDrawerContent(
                     onNavigateToNotifications()
                 },
                 icon = { Icon(Icons.Default.Notifications, contentDescription = null) },
+                badge = if (unreadNotificationCount > 0) {
+                    {
+                        Badge(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = Color.White
+                        ) {
+                            Text(
+                                text = if (unreadNotificationCount > 99) "99+" else "$unreadNotificationCount",
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
+                } else null,
                 colors = drawerItemColors,
                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
             )
@@ -360,7 +405,7 @@ fun DashboardDrawerContent(
                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
             )
 
-            if (user?.role == "student") {
+            if (user.isStudent()) {
                 NavigationDrawerItem(
                     label = { Text("Premium Material", fontWeight = FontWeight.Medium) },
                     selected = false,
@@ -452,7 +497,30 @@ fun DashboardDrawerContent(
                 )
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "© 2027 Sparking Pathshala • v${com.sparkingpathshala.app.BuildConfig.VERSION_NAME} (${com.sparkingpathshala.app.BuildConfig.VERSION_CODE})",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "॥ इतः सम्भवति ॥",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }

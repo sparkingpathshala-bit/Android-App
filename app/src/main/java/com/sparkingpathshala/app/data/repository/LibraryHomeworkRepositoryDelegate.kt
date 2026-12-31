@@ -33,32 +33,62 @@ internal class LibraryHomeworkRepositoryDelegate(
         support.studyMaterialDao.getAllMaterialsFlow(user.id)
     }
 
-    suspend fun syncStudyMaterials(): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun syncStudyMaterials(forceRefresh: Boolean = false): Result<Unit> = withContext(Dispatchers.IO) {
         support.studyMaterialsSyncMutex.withLock {
             try {
                 val token = support.getAuthToken()
                 val user = support.userDao.getUserDirect()
                 val uid = user?.id ?: "guest"
                 val now = System.currentTimeMillis()
-                if (support.lastStudyMaterialsSyncUserId == uid && (now - support.lastStudyMaterialsSyncTime) < 30_000L) {
+                if (!forceRefresh && support.lastStudyMaterialsSyncUserId == uid && (now - support.lastStudyMaterialsSyncTime) < 30_000L) {
                     return@withContext Result.success(Unit)
                 }
+                var allSucceeded = true
                 val allResources = if (user.isAdmin() && token.isNotEmpty()) {
-                    try { support.retryWithExponentialBackoff { api.getAllLibraryResourcesAdmin(token) }.resources } catch (_: Exception) { emptyList() }
+                    try {
+                        support.retryWithExponentialBackoff { api.getAllLibraryResourcesAdmin(token) }.resources
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        allSucceeded = false
+                        emptyList()
+                    }
                 } else {
-                    val guides = try { support.retryWithExponentialBackoff { api.getLibraryResources(token, "guides") }.resources } catch (_: Exception) { emptyList() }
-                    val qBanks = try { support.retryWithExponentialBackoff { api.getLibraryResources(token, "question-bank") }.resources } catch (_: Exception) { emptyList() }
-                    val testSeries = try { support.retryWithExponentialBackoff { api.getLibraryResources(token, "test-series") }.resources } catch (_: Exception) { emptyList() }
-                    val notes = try { support.retryWithExponentialBackoff { api.getLibraryResources(token, "notes") }.resources } catch (_: Exception) { emptyList() }
-                    val premium = if (token.isNotEmpty()) {
-                        try { support.retryWithExponentialBackoff { api.getLibraryResources(token, "premium-material") }.resources } catch (_: Exception) { emptyList() }
-                    } else emptyList()
-                    guides + qBanks + testSeries + notes + premium
-                }
+                    val categories = buildList {
+                        add("guides")
+                        add("question-bank")
+                        add("test-series")
+                        add("notes")
+                        if (token.isNotEmpty()) add("premium-material")
+                    }
+                    categories.flatMap { cat ->
+                        try {
+                            support.retryWithExponentialBackoff { api.getLibraryResources(token, cat) }.resources
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            allSucceeded = false
+                            emptyList()
+                        }
+                    }
+                }.distinctBy { it.id }
 
-                if (allResources.isNotEmpty()) {
+                if (allResources.isNotEmpty() || allSucceeded) {
                     val downloadedMap = support.studyMaterialDao.getAllDownloadedMaterials(uid).associateBy { it.id }
-                    val materials = allResources.map { res ->
+                    // Deduplicate identical backend rows (same title, category, class, subject), keeping downloaded copy if any
+                    val uniqueResources = allResources
+                        .groupBy { res ->
+                            listOf(
+                                res.title.trim().lowercase(),
+                                res.category.trim().lowercase(),
+                                res.classSelection.trim().lowercase(),
+                                res.subject.trim().lowercase()
+                            ).joinToString("|")
+                        }
+                        .values
+                        .map { group -> group.firstOrNull { downloadedMap.containsKey(it.id) } ?: group.first() }
+
+                    val materials = uniqueResources.map { res ->
                         val existing = downloadedMap[res.id]
                         val fileExists = existing != null && existing.localPath.isNotBlank() && File(existing.localPath).exists()
                         StudyMaterialEntity(
@@ -78,8 +108,13 @@ internal class LibraryHomeworkRepositoryDelegate(
                     }
                     support.studyMaterialDao.replaceMaterials(uid, materials)
                 }
-                support.lastStudyMaterialsSyncUserId = uid
-                support.lastStudyMaterialsSyncTime = System.currentTimeMillis()
+                if (allSucceeded) {
+                    support.lastStudyMaterialsSyncUserId = uid
+                    support.lastStudyMaterialsSyncTime = System.currentTimeMillis()
+                }
+                if (!allSucceeded && allResources.isEmpty()) {
+                    return@withContext Result.failure(Exception("Unable to refresh study materials. Please check your connection."))
+                }
                 Result.success(Unit)
             } catch (e: Exception) {
                 support.safeFailure(e, "Operation failed. Please check your connection and try again.")
@@ -113,6 +148,11 @@ internal class LibraryHomeworkRepositoryDelegate(
             body.use { responseBody ->
                 val contentType = responseBody.contentType()?.toString() ?: response.headers()["Content-Type"]
                 FileUtils.writeStreamOrJsonBase64ToFile(responseBody, contentType, targetFile)
+            }
+
+            if (!targetFile.exists() || targetFile.length() == 0L) {
+                targetFile.delete()
+                return@withContext Result.failure(Exception("Downloaded file was empty. Please try again."))
             }
 
             val updated = material.copy(

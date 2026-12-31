@@ -50,6 +50,7 @@ sealed class Screen(val route: String) {
                 "downloads", "download" -> NotificationNavigationTarget.NavRoute(Downloads.route)
                 "premium", "premium_material" -> NotificationNavigationTarget.NavRoute(PremiumMaterial.route)
                 "quiz", "quiz_list", "quizzes" -> NotificationNavigationTarget.NavRoute(QuizList.route)
+                "admin_approvals", "approvals", "pending_approvals" -> NotificationNavigationTarget.NavRoute(AdminApprovals.route)
                 "library", "material", "materials", "study_material" ->
                     NotificationNavigationTarget.DashboardTab(BottomBarScreen.MATERIAL)
                 "profile" -> NotificationNavigationTarget.DashboardTab(BottomBarScreen.PROFILE)
